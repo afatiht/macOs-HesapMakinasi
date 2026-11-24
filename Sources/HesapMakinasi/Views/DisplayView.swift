@@ -94,7 +94,8 @@ struct DisplayView: View {
                 .font(Font.system(size: m.font(11.5), weight: .medium).monospacedDigit())
                 .lineLimit(1)
                 .truncationMode(.head)
-                .opacity(0.62)
+                // Bildirim ("Kopyalandı") görünürken üst satır onunla çakışmasın.
+                .opacity(model.toast == nil ? 0.62 : 0)
         }
     }
 

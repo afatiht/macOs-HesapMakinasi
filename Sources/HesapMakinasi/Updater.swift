@@ -94,6 +94,9 @@ final class Updater: NSObject, URLSessionTaskDelegate {
     /// Hesap makinesi şu an kullanılıyor mu (kullanılıyorsa kurulum ertelenir).
     var isBusy: () -> Bool = { false }
     var onChange: (() -> Void)?
+    /// Kullanıcının elle başlattığı denetim sonuçlandığında (ya da indirme başladığında) çağrılır.
+    var onUserCheckResult: ((State) -> Void)?
+    private var reportToUser = false
 
     private lazy var session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: .main)
     private var checkTimer: Timer?
@@ -179,6 +182,7 @@ final class Updater: NSObject, URLSessionTaskDelegate {
             return
         }
         working = true
+        reportToUser = userInitiated
         state = .checking
 
         var request = URLRequest(url: feedURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
@@ -195,6 +199,13 @@ final class Updater: NSObject, URLSessionTaskDelegate {
     private func finish(_ newState: State) {
         working = false
         state = newState
+        reportIfNeeded()
+    }
+
+    private func reportIfNeeded() {
+        guard reportToUser else { return }
+        reportToUser = false
+        onUserCheckResult?(state)
     }
 
     private func handleFeed(data: Data?, response: URLResponse?, error: Error?) {
@@ -244,6 +255,7 @@ final class Updater: NSObject, URLSessionTaskDelegate {
 
     private func download(_ asset: Release.Asset, version: String) {
         state = .downloading(version)
+        reportIfNeeded()
         let token = testFeedURL == nil ? UpdateToken.load() : nil
         // Özel depolarda dosya, API adresinden ve erişim anahtarıyla indirilir.
         guard let url = URL(string: token == nil ? asset.browser_download_url : asset.url) else {

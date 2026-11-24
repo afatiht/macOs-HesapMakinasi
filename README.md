@@ -4,8 +4,8 @@ macOS menü çubuğunda yaşayan, masaüstü tipi (ofis) hesap makinesi. Tuş di
 masa hesap makinelerine benzer; sayı biçimi ve para birimi Türkçedir.
 
 <p align="center">
-  <img src="docs/gorsel/gumus.png" width="430" alt="Gümüş tema: hesap makinesi ve yanında hesap fişi">
-  <img src="docs/gorsel/grafit.png" width="430" alt="Grafit tema: koyu gövde, negatif LCD, tutarın yazıyla gösterimi">
+  <img src="docs/gorsel/gumus.png" width="400" alt="Gümüş tema: hesap makinesi ve yanında hesap fişi (VEK tev dökümüyle)">
+  <img src="docs/gorsel/grafit.png" width="400" alt="Grafit tema: koyu gövde, negatif LCD, tutarın yazıyla gösterimi">
 </p>
 
 - **Yalnızca menü çubuğunda** görünür — Dock'ta ve ⌘Tab listesinde yer almaz.

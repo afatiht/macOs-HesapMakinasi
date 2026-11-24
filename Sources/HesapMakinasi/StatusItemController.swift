@@ -88,6 +88,9 @@ final class StatusItemController: NSObject {
             guard let self = self, self.panelController.isVisible else { return false }
             return Date().timeIntervalSince(self.model.lastInteraction) < 180
         }
+        updater.onUserCheckResult = { [weak self] state in
+            self?.showUpdateResult(state)
+        }
         noteVersionChange()
         updater.start()
     }
@@ -349,6 +352,36 @@ final class StatusItemController: NSObject {
             return
         }
         settings.taxRate = rate
+    }
+
+    /// "Şimdi Denetle" sonucunu bildirir.
+    private func showUpdateResult(_ state: Updater.State) {
+        let alert = NSAlert()
+        var page: URL?
+        switch state {
+        case .upToDate:
+            alert.messageText = "Hesap Makinası güncel"
+            alert.informativeText = "Kurulu sürüm: " + updater.currentVersion
+        case .downloading(let version):
+            alert.messageText = "Yeni sürüm bulundu: " + version
+            alert.informativeText = "İndiriliyor. Hesap makinesi kullanılmadığı anda kendiliğinden kurulup yeniden başlayacak."
+        case .manual(let version, let reason):
+            alert.messageText = "Yeni sürüm var: " + version
+            alert.informativeText = reason.prefix(1).uppercased() + String(reason.dropFirst()) + "."
+            page = updater.releasePage
+        case .failed(let message):
+            alert.messageText = "Güncelleme denetlenemedi"
+            alert.informativeText = message
+        case .idle, .checking, .ready:
+            return
+        }
+        alert.addButton(withTitle: "Tamam")
+        if page != nil {
+            alert.addButton(withTitle: "İndirme Sayfasını Aç")
+        }
+        if runModal(alert) == .alertSecondButtonReturn, let page {
+            NSWorkspace.shared.open(page)
+        }
     }
 
     /// Depo özel (private) ise güncellemeleri indirebilmek için salt okunur bir GitHub anahtarı gerekir.
