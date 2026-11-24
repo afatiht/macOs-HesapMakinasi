@@ -310,6 +310,15 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.expression, "1.250 + 350,5 × 2 =")
         feed("7", on: &engine)
         XCTAssertEqual(engine.expression, "")
+
+        feed("C 1000k", on: &engine)
+        XCTAssertEqual(engine.expression, "1.000 + KDV %20 =")
+        feed("K", on: &engine)
+        XCTAssertEqual(engine.expression, "1.200 − KDV %20 =")
+        feed("480/25u", on: &engine)
+        XCTAssertEqual(engine.expression, "480 ÷ 25 MU =")
+        feed("200+10%", on: &engine)
+        XCTAssertEqual(engine.expression, "200 + 10% =")
     }
 
     // MARK: Yapıştırma ve kopyalama

@@ -420,7 +420,10 @@ public struct CalculatorEngine {
             return
         }
         let operand = displayedValue
-        emitOperand(current.symbol, operand, label: "MU", &out)
+        emitOperand(
+            current.symbol, operand, label: "MU",
+            summary: current.symbol + " " + TRNumber.formatFloat(operand, minus: "−") + " MU", &out
+        )
         let raw: Decimal
         switch current {
         case .multiply:
@@ -547,7 +550,7 @@ public struct CalculatorEngine {
         if adding {
             let tax = TRNumber.rounded(base * taxRate / 100, scale: scale)
             emitFirst(base, &out)
-            emitOperand("+", tax, label: label, decimals: resultDecimals, &out)
+            emitOperand("+", tax, label: label, decimals: resultDecimals, summary: "+ " + label, &out)
             guard let total = finalize(TRNumber.rounded(base + tax, scale: scale), &out) else { return }
             finish(total, &out)
         } else {
@@ -558,7 +561,7 @@ public struct CalculatorEngine {
                 return
             }
             let net = TRNumber.rounded(base / divisor, scale: scale)
-            emitOperand("−", base - net, label: label, decimals: resultDecimals, &out)
+            emitOperand("−", base - net, label: label, decimals: resultDecimals, summary: "− " + label, &out)
             guard let result = finalize(net, &out) else { return }
             finish(result, &out)
         }
@@ -661,16 +664,11 @@ public struct CalculatorEngine {
         suffix: String = "",
         label: String = "",
         decimals: Int? = nil,
+        summary: String? = nil,
         _ out: inout PressResult
     ) {
-        var part = symbol + " "
-        if !label.isEmpty { part += label + " " }
-        if let decimals {
-            part += TRNumber.format(number, minFraction: decimals, maxFraction: decimals, minus: "−")
-        } else {
-            part += TRNumber.formatFloat(number, minus: "−")
-        }
-        blockParts.append(part + suffix)
+        // İşlem özetinde gösterilecek parça ("+ 350,5", "× 18%", "+ KDV %20").
+        blockParts.append(summary ?? symbol + " " + TRNumber.formatFloat(number, minus: "−") + suffix)
 
         var lineDecimals = decimals
         if lineDecimals == nil, suffix.isEmpty, label.isEmpty, symbol == Op.add.symbol || symbol == Op.subtract.symbol {

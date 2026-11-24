@@ -91,9 +91,12 @@ func calcOrigin(_ window: AppWindow) -> CGPoint {
 
 // MARK: Olaylar
 
+// Not: Olayların "flags" alanı her seferinde açıkça verilir; aksi hâlde önceki ⌘ kısayolunun
+// değiştirici tuşu sonraki olaylara da bulaşır.
 func mouse(_ type: CGEventType, _ point: CGPoint, _ button: CGMouseButton = .left) {
-    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button)?
-        .post(tap: .cghidEventTap)
+    let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button)
+    event?.flags = []
+    event?.post(tap: .cghidEventTap)
 }
 
 func click(_ point: CGPoint) {
@@ -121,6 +124,7 @@ func typeText(_ text: String) {
         for keyDown in [true, false] {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: keyDown)
             event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            event?.flags = []
             event?.post(tap: .cghidEventTap)
             pause(0.03)
         }
@@ -205,12 +209,16 @@ clickKey(column[2], row[0]) // KDV+
 check("KDV+ %20", copyDisplay() == "1.920", "pano=\(pasteboard())")
 shot("03-kdv-ve-fis")
 
-// 5. Yapıştırma: Türkçe biçimli tutar.
+// 5. Yapıştırma ve kopyalama biçimleri.
 NSPasteboard.general.clearContents()
 NSPasteboard.general.setString("₺2.500,75", forType: .string)
 key(9, flags: .maskCommand) // ⌘V
 typeText("*2=")
 check("yapıştır ₺2.500,75 × 2", copyDisplay() == "5.001,5", "pano=\(pasteboard())")
+key(8, flags: [.maskCommand, .maskShift]) // ⇧⌘C
+check("⇧⌘C sade kopyalar", pasteboard() == "5001,5", "pano=\(pasteboard())")
+key(8, flags: [.maskCommand, .maskAlternate]) // ⌥⌘C
+check("⌥⌘C TL ile kopyalar", pasteboard() == "5.001,50 TL", "pano=\(pasteboard())")
 
 // 6. Fişi kapat / aç: pencere daralıp genişlemeli, gövde yerinde kalmalı.
 let withTape = panel()
@@ -226,43 +234,84 @@ key(17, flags: .maskCommand)
 pause(0.8)
 check("fiş açılınca pencere genişler", (panel()?.bounds.width ?? 0) == (withTape?.bounds.width ?? -1))
 
-// 7. Dışarı tıklayınca kapanır.
-let outside = CGPoint(x: 160, y: 520)
-click(outside)
-pause(0.6)
-check("dışarı tıklayınca kapanır", panel() == nil, describe(panel()))
-shot("05-kapali")
+// 7. Esc: önce hesabı temizler, temizken paneli kapatır.
+key(53)
+key(53)
+pause(0.5)
+check("temizken Esc paneli kapatır", panel() == nil, describe(panel()))
 
-// 8. Simgeye tıklayınca açılır, tekrar tıklayınca kapanır.
+// 8. Genel kısayol (⌃⌥H) açar ve kapatır.
+key(4, flags: [.maskControl, .maskAlternate])
+pause(0.7)
+check("genel kısayol paneli açar", panel() != nil)
+typeText("9*9=")
+check("kısayolla açılınca klavye çalışır", copyDisplay() == "81", "pano=\(pasteboard())")
+key(4, flags: [.maskControl, .maskAlternate])
+pause(0.6)
+check("genel kısayol paneli kapatır", panel() == nil)
+
+// 9. Simgeye tıklayınca açılır; dışarı tıklayınca kapanır; tekrar tıklayınca yine açılır.
+let outside = CGPoint(x: 160, y: 520)
 if let item = statusItem() {
     let center = CGPoint(x: item.bounds.midX, y: item.bounds.midY)
     click(center)
     pause(0.6)
     check("simgeye tıklayınca açılır", panel() != nil)
     typeText("5*5=")
-    check("yeniden açılınca klavye çalışır", copyDisplay() == "25", "pano=\(pasteboard())")
+    check("simgeden açılınca klavye çalışır", copyDisplay() == "25", "pano=\(pasteboard())")
     click(center)
     pause(0.6)
     check("simgeye tekrar tıklayınca kapanır", panel() == nil)
     click(center)
     pause(0.6)
+    click(outside)
+    pause(0.6)
+    check("dışarı tıklayınca kapanır", panel() == nil, describe(panel()))
+    shot("05-kapali")
+    click(center)
+    pause(0.6)
+    check("kapandıktan sonra simgeyle yeniden açılır", panel() != nil)
 
-    // 9. Sabitleme: dışarı tıklansa da açık kalır.
+    // 10. Sabitleme: dışarı tıklansa da açık kalır.
     key(35, flags: .maskCommand) // ⌘P
     pause(0.3)
     click(outside)
     pause(0.6)
     check("sabitken dışarı tıklayınca açık kalır", panel() != nil)
-    shot("06-sabit")
 
-    // Sabitken odak başka uygulamadayken ilk tıklama doğrudan tuşa ulaşmalı.
+    // Odak başka uygulamadayken ilk tıklama doğrudan tuşa ulaşmalı.
     clickKey(column[0], row[4]) // C/AC
     clickKey(column[1], row[4]) // 1
     clickKey(column[2], row[4]) // 2
     check("sabitken ilk tıklama tuşa ulaşır", copyDisplay() == "12", "pano=\(pasteboard())")
-    key(35, flags: .maskCommand) // sabitlemeyi kaldır
+    shot("06-sabit")
 
-    // 10. Sağ tık menüsü.
+    // Bilgi amaçlı: gövdenin hemen dışındaki saydam kenar payı tıklamayı arkaya geçiriyor mu?
+    // Geçiriyorsa panel odak almaz ve yazılan rakam ekrana ulaşmaz.
+    clickKey(column[0], row[4]) // C/AC → 0
+    click(outside)
+    if let window = panel() {
+        let origin = calcOrigin(window)
+        click(CGPoint(x: origin.x + calcWidth + 12, y: origin.y + 300))
+        typeText("7")
+        let shown = copyDisplay()
+        log("BİLGİ  saydam kenar payı tıklamayı " + (shown == "0" ? "arkaya geçiriyor" : "yakalıyor (ekran=\(shown))"))
+    }
+    clickKey(column[0], row[4]) // C/AC
+    clickKey(column[1], row[4]) // 1
+    clickKey(column[2], row[4]) // 2
+
+    // Sabitken kısayol önce odağı verir, klavye yeniden hesap makinesine gider.
+    click(outside)
+    key(4, flags: [.maskControl, .maskAlternate])
+    pause(0.5)
+    check("sabitken kısayol paneli açık bırakır", panel() != nil)
+    typeText("+8=")
+    check("sabitken kısayol odağı verir", copyDisplay() == "20", "pano=\(pasteboard())")
+    key(35, flags: .maskCommand) // sabitlemeyi kaldır
+    pause(0.3)
+
+    // 11. Sağ tık menüsü.
     rightClick(center)
     pause(0.8)
     shot("07-menu")

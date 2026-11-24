@@ -159,7 +159,9 @@ struct DisplayView: View {
             .padding(.vertical, 4)
             .background(Capsule().fill(Color.black.opacity(0.78)))
             .padding(.top, 5)
-            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            .padding(.leading, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
             .allowsHitTesting(false)
         }
     }
