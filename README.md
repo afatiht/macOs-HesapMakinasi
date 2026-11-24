@@ -3,9 +3,14 @@
 macOS menü çubuğunda yaşayan, masaüstü tipi (ofis) hesap makinesi. Tuş dizilimi klasik 12 haneli
 masa hesap makinelerine benzer; sayı biçimi ve para birimi Türkçedir.
 
+<p align="center">
+  <img src="docs/gorsel/gumus.png" width="430" alt="Gümüş tema: hesap makinesi ve yanında hesap fişi">
+  <img src="docs/gorsel/grafit.png" width="430" alt="Grafit tema: koyu gövde, negatif LCD, tutarın yazıyla gösterimi">
+</p>
+
 - **Yalnızca menü çubuğunda** görünür — Dock'ta ve ⌘Tab listesinde yer almaz.
 - **Sabitlenebilir** — iğne düğmesiyle tüm pencerelerin (tam ekran uygulamalar dâhil) üstünde kalır,
-  istediğiniz yere sürüklenir.
+  istediğiniz yere sürüklenir; başka bir uygulamada çalışırken tek tıkla tuşlarına basılır.
 - **Hesap fişi** — yapılan işlemler yan tarafta yazarkasa fişi gibi birikir.
 - **Kolay kopyalama** — ekrana tıklayın, sonuç panoda.
 - macOS 13 (Ventura) ve üzeri, Apple Silicon + Intel.
@@ -138,3 +143,16 @@ Sürüm numarası `VERSION` dosyasından okunur.
 
 Simge ve DMG arka planı `Resources/design` altındaki HTML kaynaklarından
 `node scripts/render-assets.js` ile üretilir (çıktılar depoya işlenmiştir).
+
+### Otomatik denetimler
+
+- `swift test`: hesap motoru, Türkçe sayı biçimi/ayrıştırma, yazıyla tutar ve fiş metni.
+- `HesapMakinasi --snapshot <klasör>`: arayüzü pencere açmadan PNG olarak çizer (yukarıdaki görseller böyle üretildi).
+- `scripts/ci/smoke-test.sh`: CI'da uygulamayı gerçekten açar; gerçek klavye ve fare olaylarıyla
+  açılış, hesaplama, kopyalama/yapıştırma, fiş, sabitleme, genel kısayol ve menüyü denetler.
+
+Olay sırasını incelemek gerekirse geliştirici günlüğü açılabilir:
+
+```bash
+defaults write com.afatiht.hesapmakinasi debugLogPath /tmp/hesap.log
+```
