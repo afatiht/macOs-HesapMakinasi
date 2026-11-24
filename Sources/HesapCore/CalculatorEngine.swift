@@ -634,10 +634,25 @@ public struct CalculatorEngine {
         blockClosed = false
     }
 
+    /// Sabit ondalık kipinde tutar satırları (ilk sayı, toplanan ve çıkarılan) fişte aynı
+    /// haneyle yazılır; çarpan, bölen ve yüzdeler girildiği gibi kalır.
+    private func amountDecimals(_ number: Decimal) -> Int? {
+        guard case .fixed(let digits) = decimalMode else { return nil }
+        return TRNumber.components(number).fraction.count <= digits ? digits : nil
+    }
+
     private mutating func emitFirst(_ number: Decimal, suffix: String = "", _ out: inout PressResult) {
         blockParts = [TRNumber.formatFloat(number, minus: "−") + suffix]
         blockClosed = false
-        out.lines.append(TapeLine(kind: .operand, value: number, suffix: suffix, startsBlock: true))
+        out.lines.append(
+            TapeLine(
+                kind: .operand,
+                value: number,
+                suffix: suffix,
+                decimals: suffix.isEmpty ? amountDecimals(number) : nil,
+                startsBlock: true
+            )
+        )
     }
 
     private mutating func emitOperand(
@@ -656,8 +671,13 @@ public struct CalculatorEngine {
             part += TRNumber.formatFloat(number, minus: "−")
         }
         blockParts.append(part + suffix)
+
+        var lineDecimals = decimals
+        if lineDecimals == nil, suffix.isEmpty, label.isEmpty, symbol == Op.add.symbol || symbol == Op.subtract.symbol {
+            lineDecimals = amountDecimals(number)
+        }
         out.lines.append(
-            TapeLine(kind: .operand, symbol: symbol, value: number, suffix: suffix, label: label, decimals: decimals)
+            TapeLine(kind: .operand, symbol: symbol, value: number, suffix: suffix, label: label, decimals: lineDecimals)
         )
     }
 }

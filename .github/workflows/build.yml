@@ -59,6 +59,10 @@ jobs:
       - name: DMG oluştur
         run: ./scripts/make-dmg.sh
 
+      - name: Duman testi (gerçek klavye ve fare ile)
+        continue-on-error: true
+        run: ./scripts/ci/smoke-test.sh
+
       - name: DMG'yi yükle
         uses: actions/upload-artifact@v4
         with:

@@ -19,19 +19,26 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 
 /// Hesap makinesi penceresini yönetir: menü çubuğu simgesinin altında açma,
 /// sabitleme (her zaman üstte), dışarı tıklanınca kapanma ve klavye girişi.
+///
+/// Pencere, hesap makinesi gövdesi ile çevresindeki gölge payından oluşur; fiş açıkken
+/// fişin sığacağı kadar genişler. Konum hesapları hep gövdenin sol alt köşesi üzerinden yapılır,
+/// böylece fiş açılıp kapanırken gövde ekranda yerinden oynamaz.
 final class PanelController: NSObject {
     private enum Keys {
-        static let originX = "panelOriginX"
-        static let originY = "panelOriginY"
-        static let tapeOnLeft = "panelTapeOnLeft"
+        static let calcX = "calculatorOriginX"
+        static let calcY = "calculatorOriginY"
+        static let tapeOnLeft = "tapeOnLeft"
     }
+
+    private static let tapeSpace = Metrics.tapeWidth - Metrics.tapeOverlap
 
     private let model: CalculatorModel
     private let panel: CalculatorPanel
     private var keyMonitor: Any?
     private var clickMonitor: Any?
     private var lastAutoHide = Date.distantPast
-    private var isPositioning = false
+    /// Pencerenin şu anki genişliği fiş alanını içeriyor mu.
+    private var windowHasTape: Bool
     private var cancellables = Set<AnyCancellable>()
 
     /// Menü çubuğu simgesinin ekran koordinatlarındaki çerçevesi.
@@ -41,7 +48,8 @@ final class PanelController: NSObject {
 
     init(model: CalculatorModel) {
         self.model = model
-        let size = Metrics.windowSize
+        windowHasTape = model.settings.showTape
+        let size = Metrics.windowSize(showTape: model.settings.showTape)
         panel = CalculatorPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -62,7 +70,9 @@ final class PanelController: NSObject {
         panel.animationBehavior = .none
 
         let host = FirstMouseHostingView(rootView: RootView(model: model))
+        host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: size)
+        host.autoresizingMask = [.width, .height]
         panel.contentView = host
 
         let center = NotificationCenter.default
@@ -84,6 +94,14 @@ final class PanelController: NSObject {
             .sink { [weak self] pinned in
                 guard let self = self, pinned, self.panel.isVisible else { return }
                 self.saveOrigin()
+            }
+            .store(in: &cancellables)
+
+        // Fiş açılırken pencere önce genişler, kapanırken animasyon bittikten sonra daralır.
+        model.settings.$showTape
+            .dropFirst()
+            .sink { [weak self] showTape in
+                self?.tapeVisibilityWillChange(to: showTape)
             }
             .store(in: &cancellables)
     }
@@ -169,20 +187,47 @@ final class PanelController: NSObject {
 
     // MARK: Konum
 
-    private func position() {
-        isPositioning = true
-        defer { isPositioning = false }
+    /// Gövdenin sol alt köşesi verildiğinde pencerenin çerçevesi.
+    private func windowFrame(calculatorOrigin origin: NSPoint, showTape: Bool, tapeOnLeft: Bool) -> NSRect {
+        let size = Metrics.windowSize(showTape: showTape)
+        let tapeShift = showTape && tapeOnLeft ? Self.tapeSpace : 0
+        return NSRect(
+            x: origin.x - Metrics.margin - tapeShift,
+            y: origin.y - Metrics.margin,
+            width: size.width,
+            height: size.height
+        )
+    }
 
+    /// Gövdenin şu anki sol alt köşesi (ekran koordinatları).
+    private var calculatorOrigin: NSPoint {
+        let tapeShift = windowHasTape && model.tapeOnLeft ? Self.tapeSpace : 0
+        return NSPoint(x: panel.frame.minX + Metrics.margin + tapeShift, y: panel.frame.minY + Metrics.margin)
+    }
+
+    private func place(calculatorOrigin origin: NSPoint) {
+        windowHasTape = model.settings.showTape
+        let frame = windowFrame(calculatorOrigin: origin, showTape: windowHasTape, tapeOnLeft: model.tapeOnLeft)
+        panel.setFrame(frame, display: true)
+    }
+
+    private func position() {
         if model.settings.pinned, let saved = savedOrigin() {
             model.tapeOnLeft = model.settings.defaults.bool(forKey: Keys.tapeOnLeft)
-            panel.setFrameOrigin(saved)
+            place(calculatorOrigin: saved)
             return
         }
 
         let anchor = anchorProvider?() ?? .zero
         let screen = NSScreen.screens.first(where: { $0.frame.intersects(anchor) }) ?? NSScreen.main
-        guard let visible = screen?.visibleFrame, anchor.width > 0 else {
-            panel.center()
+        guard let visible = screen?.visibleFrame else { return }
+        guard anchor.width > 0 else {
+            // Simgenin yeri bilinmiyorsa ekranın sağ üst köşesine yakın açılır.
+            model.tapeOnLeft = true
+            place(calculatorOrigin: NSPoint(
+                x: visible.maxX - Metrics.calcWidth - 16,
+                y: visible.maxY - Metrics.calcHeight - 8
+            ))
             return
         }
 
@@ -193,33 +238,40 @@ final class PanelController: NSObject {
         let calcTop = min(anchor.minY, visible.maxY) - 5
 
         // Fiş için solda yer yoksa sağa açılır.
-        let tapeSpace = Metrics.tapeWidth - Metrics.tapeOverlap
-        let onLeft = calcX - tapeSpace >= visible.minX + 4
-        model.tapeOnLeft = onLeft
-
-        let originX = onLeft ? calcX - tapeSpace - Metrics.margin : calcX - Metrics.margin
-        let originY = calcTop - Metrics.calcHeight - Metrics.margin
-        panel.setFrameOrigin(NSPoint(x: originX.rounded(), y: originY.rounded()))
+        model.tapeOnLeft = calcX - Self.tapeSpace >= visible.minX + 4
+        place(calculatorOrigin: NSPoint(x: calcX.rounded(), y: (calcTop - Metrics.calcHeight).rounded()))
     }
 
-    /// Hesap makinesi gövdesinin ekran koordinatlarındaki çerçevesi.
-    private func calculatorFrame(forOrigin origin: NSPoint, tapeOnLeft: Bool) -> NSRect {
-        let tapeSpace = Metrics.tapeWidth - Metrics.tapeOverlap
-        return NSRect(
-            x: origin.x + Metrics.margin + (tapeOnLeft ? tapeSpace : 0),
-            y: origin.y + Metrics.margin,
-            width: Metrics.calcWidth,
-            height: Metrics.calcHeight
-        )
+    private func tapeVisibilityWillChange(to showTape: Bool) {
+        if showTape {
+            guard !windowHasTape else { return }
+            let origin = calculatorOrigin
+            windowHasTape = true
+            panel.setFrame(
+                windowFrame(calculatorOrigin: origin, showTape: true, tapeOnLeft: model.tapeOnLeft),
+                display: true
+            )
+        } else {
+            // Fişin içeri kayma animasyonu bitince pencere gövdeye göre daralır.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
+                guard let self = self, self.windowHasTape, !self.model.settings.showTape else { return }
+                let origin = self.calculatorOrigin
+                self.windowHasTape = false
+                self.panel.setFrame(
+                    self.windowFrame(calculatorOrigin: origin, showTape: false, tapeOnLeft: self.model.tapeOnLeft),
+                    display: true
+                )
+            }
+        }
     }
 
     private func savedOrigin() -> NSPoint? {
         let defaults = model.settings.defaults
-        guard defaults.object(forKey: Keys.originX) != nil, defaults.object(forKey: Keys.originY) != nil else {
+        guard defaults.object(forKey: Keys.calcX) != nil, defaults.object(forKey: Keys.calcY) != nil else {
             return nil
         }
-        let origin = NSPoint(x: defaults.double(forKey: Keys.originX), y: defaults.double(forKey: Keys.originY))
-        let frame = calculatorFrame(forOrigin: origin, tapeOnLeft: defaults.bool(forKey: Keys.tapeOnLeft))
+        let origin = NSPoint(x: defaults.double(forKey: Keys.calcX), y: defaults.double(forKey: Keys.calcY))
+        let frame = NSRect(x: origin.x, y: origin.y, width: Metrics.calcWidth, height: Metrics.calcHeight)
         // Kayıtlı konum artık görünür bir ekranda değilse (ör. harici ekran çıkarıldıysa) yok sayılır.
         let reachable = NSScreen.screens.contains { screen in
             let overlap = screen.visibleFrame.intersection(frame)
@@ -230,13 +282,14 @@ final class PanelController: NSObject {
 
     private func saveOrigin() {
         let defaults = model.settings.defaults
-        defaults.set(Double(panel.frame.origin.x), forKey: Keys.originX)
-        defaults.set(Double(panel.frame.origin.y), forKey: Keys.originY)
+        let origin = calculatorOrigin
+        defaults.set(Double(origin.x), forKey: Keys.calcX)
+        defaults.set(Double(origin.y), forKey: Keys.calcY)
         defaults.set(model.tapeOnLeft, forKey: Keys.tapeOnLeft)
     }
 
     @objc private func panelDidMove(_ notification: Notification) {
-        guard !isPositioning, model.settings.pinned, panel.isVisible else { return }
+        guard model.settings.pinned, panel.isVisible else { return }
         saveOrigin()
     }
 

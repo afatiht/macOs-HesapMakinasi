@@ -229,7 +229,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(tape(feed("100K", on: &engine)), ["100", "−[KDV %20] 16,67", "= 83,33"])
         engine = CalculatorEngine()
         engine.decimalMode = .fixed(2)
-        XCTAssertEqual(tape(feed("1000k", on: &engine)), ["1.000", "+[KDV %20] 200,00", "= 1.200,00"])
+        XCTAssertEqual(tape(feed("1000k", on: &engine)), ["1.000,00", "+[KDV %20] 200,00", "= 1.200,00"])
     }
 
     // MARK: Ondalık kipi
@@ -280,6 +280,16 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(tape(feed("P", on: &engine)), ["M+ 220"])
         XCTAssertEqual(tape(feed("7+2C C", on: &engine)), ["7", "# iptal"])
         XCTAssertEqual(tape(feed("5/0=", on: &engine)), ["5", "÷ 0", "# Hata: Sıfıra bölünemez"])
+    }
+
+    func testTapeUsesFixedDecimalsForAmounts() {
+        var engine = CalculatorEngine()
+        engine.decimalMode = .fixed(2)
+        XCTAssertEqual(tape(feed("12500+3750,5*2=", on: &engine)), ["12.500,00", "+ 3.750,50", "× 2", "= 32.501,00"])
+        XCTAssertEqual(tape(feed("250000*18%", on: &engine)), ["250.000,00", "× 18%", "= 45.000,00"])
+        // Seçili haneden daha hassas girilen sayı kırpılmaz.
+        XCTAssertEqual(tape(feed("1,005-0,5=", on: &engine)), ["1,005", "− 0,50", "= 0,51"])
+        XCTAssertEqual(engine.expression, "1,005 − 0,5 =")
     }
 
     func testTapeBlockMarkers() {

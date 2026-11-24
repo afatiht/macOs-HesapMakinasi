@@ -75,7 +75,7 @@ enum Snapshot {
             model.press(key)
         }
 
-        let size = Metrics.windowSize
+        let size = Metrics.windowSize(showTape: scene.showTape)
         let frame = NSRect(origin: .zero, size: size)
         let host = NSHostingView(rootView: RootView(model: model))
         host.frame = frame

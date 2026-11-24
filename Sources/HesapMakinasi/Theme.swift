@@ -131,9 +131,10 @@ enum Metrics {
     /// (316 − 2×16 − 4×8) / 5
     static let keyWidth: CGFloat = 50.4
 
-    static var windowSize: CGSize {
+    /// Pencere boyutu: gövde + gölge payı; fiş açıkken fişin dışarıda kalan kısmı kadar daha geniş.
+    static func windowSize(showTape: Bool) -> CGSize {
         CGSize(
-            width: margin * 2 + calcWidth + tapeWidth - tapeOverlap,
+            width: margin * 2 + calcWidth + (showTape ? tapeWidth - tapeOverlap : 0),
             height: margin * 2 + calcHeight
         )
     }
