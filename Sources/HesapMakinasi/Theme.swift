@@ -108,35 +108,72 @@ extension EnvironmentValues {
     }
 }
 
-/// Ölçüler (nokta cinsinden).
-enum Metrics {
-    static let calcWidth: CGFloat = 316
-    static let bezelHeight: CGFloat = 154
-    static let padHeight: CGFloat = 330
-    static let calcHeight: CGFloat = 484
-    static let cornerRadius: CGFloat = 20
+/// Ölçüler (nokta cinsinden). Arayüz "Boyut" ayarına göre ölçeklenir: yerleşim `scale` ile
+/// küçülür, yazılar okunaklı kalsın diye daha az küçülen `fontScale` ile.
+///
+///     @Environment(\.metrics) private var m
+///     .padding(m(14))                       // yerleşim ölçüsü
+///     .font(.system(size: m.font(13)))      // yazı boyutu
+struct Metrics: Equatable {
+    let scale: CGFloat
 
-    static let tapeWidth: CGFloat = 236
-    static let tapeHeight: CGFloat = 456
+    init(scale: CGFloat = 1) {
+        self.scale = scale
+    }
+
+    var fontScale: CGFloat { 0.5 + 0.5 * scale }
+
+    /// Yerleşim ölçüsü (kenar boşluğu, tuş boyutu, köşe yarıçapı…).
+    func callAsFunction(_ value: CGFloat) -> CGFloat {
+        value * scale
+    }
+
+    /// Yazı boyutu.
+    func font(_ value: CGFloat) -> CGFloat {
+        value * fontScale
+    }
+
+    var calcWidth: CGFloat { 316 * scale }
+    var bezelHeight: CGFloat { 154 * scale }
+    var padHeight: CGFloat { 330 * scale }
+    var calcHeight: CGFloat { 484 * scale }
+    var cornerRadius: CGFloat { 20 * scale }
+
+    var tapeWidth: CGFloat { 236 * scale }
+    var tapeHeight: CGFloat { 456 * scale }
     /// Fişin hesap makinesinin altında kalan kısmı.
-    static let tapeOverlap: CGFloat = 18
+    var tapeOverlap: CGFloat { 18 * scale }
+    /// Fişin gövdenin dışında kalan genişliği.
+    var tapeSpace: CGFloat { tapeWidth - tapeOverlap }
 
     /// Gölgeler için pencere kenar payı.
-    static let margin: CGFloat = 24
+    var margin: CGFloat { 24 * scale }
 
-    static let keySpacing: CGFloat = 8
-    static let keyHeight: CGFloat = 46
-    static let smallKeyHeight: CGFloat = 30
-    static let padInset: CGFloat = 16
+    var keySpacing: CGFloat { 8 * scale }
+    var keyHeight: CGFloat { 46 * scale }
+    var smallKeyHeight: CGFloat { 30 * scale }
+    var padInset: CGFloat { 16 * scale }
     /// (316 − 2×16 − 4×8) / 5
-    static let keyWidth: CGFloat = 50.4
+    var keyWidth: CGFloat { 50.4 * scale }
 
     /// Pencere boyutu: gövde + gölge payı; fiş açıkken fişin dışarıda kalan kısmı kadar daha geniş.
-    static func windowSize(showTape: Bool) -> CGSize {
+    func windowSize(showTape: Bool) -> CGSize {
+        // Kesirli ölçekte pencere tam piksele otursun diye yukarı yuvarlanır.
         CGSize(
-            width: margin * 2 + calcWidth + (showTape ? tapeWidth - tapeOverlap : 0),
-            height: margin * 2 + calcHeight
+            width: (margin * 2 + calcWidth + (showTape ? tapeSpace : 0)).rounded(.up),
+            height: (margin * 2 + calcHeight).rounded(.up)
         )
+    }
+}
+
+private struct MetricsKey: EnvironmentKey {
+    static let defaultValue = Metrics()
+}
+
+extension EnvironmentValues {
+    var metrics: Metrics {
+        get { self[MetricsKey.self] }
+        set { self[MetricsKey.self] = newValue }
     }
 }
 

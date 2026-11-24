@@ -10,11 +10,13 @@ import CoreGraphics
 let outputDirectory = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "build/ui-test"
 let bundleIdentifier = "com.afatiht.hesapmakinasi"
 
-// Uygulamadaki ölçüler (Theme.swift › Metrics ile aynı).
-let margin: CGFloat = 24
-let calcWidth: CGFloat = 316
-let calcHeight: CGFloat = 484
-let tapeSpace: CGFloat = 218
+// Uygulamadaki ölçüler (Theme.swift › Metrics ile aynı). "Boyut" ayarına göre ölçeklenir;
+// ölçek, panel penceresinin yüksekliğinden bulunur: (484 + 2×24) × ölçek.
+var ui: CGFloat = 1
+var margin: CGFloat { 24 * ui }
+var calcWidth: CGFloat { 316 * ui }
+var calcHeight: CGFloat { 484 * ui }
+var tapeSpace: CGFloat { 218 * ui }
 
 var failures = 0
 
@@ -99,10 +101,14 @@ func describe(_ window: AppWindow?) -> String {
     return "x=\(Int(b.minX)) y=\(Int(b.minY)) g=\(Int(b.width)) y=\(Int(b.height))"
 }
 
-/// Gövdenin sol üst köşesi (fiş soldaysa pencerenin sağına yaslıdır).
+/// Gövdenin sol üst köşesi. Fiş solda olduğundan gövde pencerenin sağ kenarına yaslıdır.
 func calcOrigin(_ window: AppWindow) -> CGPoint {
-    let hasTape = window.bounds.width > calcWidth + margin * 2 + 10
-    return CGPoint(x: window.bounds.minX + margin + (hasTape ? tapeSpace : 0), y: window.bounds.minY + margin)
+    CGPoint(x: window.bounds.maxX - margin - calcWidth, y: window.bounds.minY + margin)
+}
+
+func isClose(_ a: CGPoint?, _ b: CGPoint?) -> Bool {
+    guard let a, let b else { return false }
+    return abs(a.x - b.x) < 1 && abs(a.y - b.y) < 1
 }
 
 // MARK: Olaylar
@@ -168,7 +174,7 @@ func copyDisplay() -> String {
     NSPasteboard.general.clearContents()
     guard let window = panel() else { return "<panel yok>" }
     let origin = calcOrigin(window)
-    click(CGPoint(x: origin.x + 158, y: origin.y + 92))
+    click(CGPoint(x: origin.x + 158 * ui, y: origin.y + 92 * ui))
     pause(0.3)
     return pasteboard()
 }
@@ -177,7 +183,7 @@ func copyDisplay() -> String {
 func clickKey(_ x: CGFloat, _ y: CGFloat) {
     guard let window = panel() else { return }
     let origin = calcOrigin(window)
-    click(CGPoint(x: origin.x + x, y: origin.y + y))
+    click(CGPoint(x: origin.x + x * ui, y: origin.y + y * ui))
 }
 
 // Tuş merkezleri (gövdenin sol üst köşesine göre).
@@ -200,7 +206,11 @@ for _ in 0..<40 {
     pause(0.25)
 }
 pause(0.8)
-log("Panel: \(describe(panel()))  ·  Menü çubuğu simgesi: \(describe(statusItem()))")
+if let window = panel() {
+    ui = window.bounds.height / 532
+}
+log("Panel: \(describe(panel()))  ·  Menü çubuğu simgesi: \(describe(statusItem()))  ·  ölçek: \(String(format: "%.2f", ui))")
+check("varsayılan boyut kompakt", abs(ui - 0.78) < 0.01, String(format: "ölçek=%.3f", ui))
 check("ilk açılışta panel görünür", panel() != nil)
 check("menü çubuğu simgesi var", statusItem() != nil)
 shot("01-ilk-acilis")
@@ -223,7 +233,32 @@ typeText("1250,5+349,5=")
 check("ondalık virgül ve binlik nokta", copyDisplay() == "1.600", "pano=\(pasteboard())")
 clickKey(column[2], row[0]) // KDV+
 check("KDV+ %20", copyDisplay() == "1.920", "pano=\(pasteboard())")
-shot("03-kdv-ve-fis")
+
+// Vekâlet neti: KDV dâhil 12.000 → VEK 10.000 (stopaj), VEK tev 9.000 (stopaj + 5/10 KDV tevkifatı)
+key(53)
+typeText("12000")
+clickKey(column[1], row[1]) // VEK
+check("VEK: 12.000 → 10.000", copyDisplay() == "10.000", "pano=\(pasteboard())")
+key(53)
+typeText("12000")
+clickKey(column[0], row[1]) // VEK tev
+check("VEK tev: 12.000 → 9.000", copyDisplay() == "9.000", "pano=\(pasteboard())")
+key(53)
+typeText("54000V")
+check("klavye ⇧V: 54.000 → 40.500", copyDisplay() == "40.500", "pano=\(pasteboard())")
+shot("03-vek-ve-fis")
+
+// Bellek: MC/MR tuşları kalktı; M+ ile eklenir, R ile çağrılır, ⇧R ile silinir.
+key(53)
+typeText("7")
+clickKey(column[3], row[1]) // M+
+key(53)
+typeText("r")
+check("bellek: M+ sonra R ile çağır", copyDisplay() == "7", "pano=\(pasteboard())")
+typeText("R")
+key(53)
+typeText("r")
+check("bellek: ⇧R ile sil", copyDisplay() == "0", "pano=\(pasteboard())")
 
 // 5. Yapıştırma ve kopyalama biçimleri.
 NSPasteboard.general.clearContents()
@@ -244,7 +279,7 @@ pause(1.2)
 let withoutTape = panel()
 log("Fiş kapalıyken panel: \(describe(withoutTape))")
 check("fiş kapanınca pencere daralır", (withoutTape?.bounds.width ?? 0) < (withTape?.bounds.width ?? 0) - 100)
-check("gövde yerinde kalır", withoutTape.map(calcOrigin) == originBefore)
+check("gövde yerinde kalır", isClose(withoutTape.map(calcOrigin), originBefore))
 shot("04-fis-kapali")
 key(17, flags: .maskCommand)
 pause(0.8)
@@ -322,7 +357,7 @@ if let item = statusItem() {
     click(outside)
     if let window = panel() {
         let origin = calcOrigin(window)
-        click(CGPoint(x: origin.x + calcWidth + 12, y: origin.y + 300))
+        click(CGPoint(x: origin.x + calcWidth + 12 * ui, y: origin.y + 300 * ui))
         typeText("7")
         let shown = copyDisplay()
         log("BİLGİ  saydam kenar payı tıklamayı " + (shown == "0" ? "arkaya geçiriyor" : "yakalıyor (ekran=\(shown))"))

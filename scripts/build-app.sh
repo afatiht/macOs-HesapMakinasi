@@ -9,7 +9,8 @@ cd "$(dirname "$0")/.."
 
 APP_NAME="Hesap Makinası"
 EXECUTABLE="HesapMakinasi"
-VERSION="$(tr -d '[:space:]' < VERSION)"
+# Sürüm: VERSION dosyasındaki "ana.alt" + işleme (commit) sayısı → 1.1.42
+VERSION="${APP_VERSION:-$(tr -d '[:space:]' < VERSION).$(git rev-list --count HEAD 2>/dev/null || echo 0)}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 ARCHS="${ARCHS:-arm64 x86_64}"
 APP="build/$APP_NAME.app"

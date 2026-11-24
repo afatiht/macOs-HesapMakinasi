@@ -4,16 +4,17 @@ import SwiftUI
 /// Hesap makinesinin gövdesi: üstte koyu ekran çerçevesi, altta tuş takımı.
 struct CalculatorView: View {
     @Environment(\.theme) private var theme
+    @Environment(\.metrics) private var m
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: m.cornerRadius, style: .continuous)
         VStack(spacing: 0) {
             BezelView()
-                .frame(height: Metrics.bezelHeight)
+                .frame(height: m.bezelHeight)
             KeypadView()
-                .frame(height: Metrics.padHeight)
+                .frame(height: m.padHeight)
         }
-        .frame(width: Metrics.calcWidth, height: Metrics.calcHeight)
+        .frame(width: m.calcWidth, height: m.calcHeight)
         .clipShape(shape)
         .overlay(
             shape
@@ -28,8 +29,8 @@ struct CalculatorView: View {
                 )
         )
         .overlay(shape.strokeBorder(theme.edge, lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.32), radius: 14, x: 0, y: 12)
-        .shadow(color: Color.black.opacity(0.28), radius: 2.5, x: 0, y: 2)
+        .shadow(color: Color.black.opacity(0.32), radius: m(14), x: 0, y: m(12))
+        .shadow(color: Color.black.opacity(0.28), radius: m(2.5), x: 0, y: m(2))
     }
 }
 
@@ -37,16 +38,17 @@ struct CalculatorView: View {
 
 struct BezelView: View {
     @Environment(\.theme) private var theme
+    @Environment(\.metrics) private var m
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: m(8)) {
             ToolbarView()
-                .frame(height: 26)
+                .frame(height: m(26))
             DisplayView()
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 10)
+        .padding(.horizontal, m(14))
+        .padding(.top, m(10))
         .background(
             ZStack {
                 LinearGradient(colors: [theme.bezelTop, theme.bezelBottom], startPoint: .top, endPoint: .bottom)
@@ -59,19 +61,20 @@ struct BezelView: View {
 struct ToolbarView: View {
     @EnvironmentObject private var model: CalculatorModel
     @Environment(\.theme) private var theme
+    @Environment(\.metrics) private var m
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: m(4)) {
             Text("HESAP")
-                .font(.system(size: 11, weight: .heavy))
-                .kerning(2.6)
+                .font(.system(size: m.font(11), weight: .heavy))
+                .kerning(m(2.6))
                 .foregroundColor(theme.brand)
                 .allowsHitTesting(false)
             Text("TR-12")
-                .font(.system(size: 9, weight: .semibold))
-                .kerning(1)
+                .font(.system(size: m.font(9), weight: .semibold))
+                .kerning(m(1))
                 .foregroundColor(theme.brandSub)
-                .padding(.leading, 3)
+                .padding(.leading, m(3))
                 .allowsHitTesting(false)
             Spacer(minLength: 0)
             ToolButton(
@@ -103,16 +106,17 @@ struct ToolButton: View {
     let action: () -> Void
 
     @Environment(\.theme) private var theme
+    @Environment(\.metrics) private var m
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: m.font(11.5), weight: .semibold))
                 .foregroundColor(active ? theme.toolActive : theme.toolIcon)
-                .frame(width: 27, height: 22)
+                .frame(width: m(27), height: m(22))
                 .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: m(6), style: .continuous)
                         .fill(Color.white.opacity(active ? 0.15 : (hovering ? 0.09 : 0)))
                 )
                 .contentShape(Rectangle())
@@ -128,36 +132,35 @@ struct ToolButton: View {
 
 struct KeypadView: View {
     @Environment(\.theme) private var theme
-
-    private static let leftWidth = Metrics.keyWidth * 4 + Metrics.keySpacing * 3
+    @Environment(\.metrics) private var m
 
     var body: some View {
-        HStack(alignment: .top, spacing: Metrics.keySpacing) {
-            VStack(spacing: Metrics.keySpacing) {
-                HStack(spacing: Metrics.keySpacing) {
+        HStack(alignment: .top, spacing: m.keySpacing) {
+            VStack(spacing: m.keySpacing) {
+                HStack(spacing: m.keySpacing) {
                     RateChip()
-                    KeyButton(spec: .taxRemove, height: Metrics.smallKeyHeight)
-                    KeyButton(spec: .taxAdd, height: Metrics.smallKeyHeight)
-                    KeyButton(spec: .percent, height: Metrics.smallKeyHeight)
+                    KeyButton(spec: .taxRemove, small: true)
+                    KeyButton(spec: .taxAdd, small: true)
+                    KeyButton(spec: .percent, small: true)
                 }
                 ForEach(0..<KeySpec.rows.count, id: \.self) { index in
                     KeyRow(specs: KeySpec.rows[index])
                 }
             }
-            .frame(width: Self.leftWidth)
+            .frame(width: m.keyWidth * 4 + m.keySpacing * 3)
 
-            VStack(spacing: Metrics.keySpacing) {
-                KeyButton(spec: .markUp, height: Metrics.smallKeyHeight)
+            VStack(spacing: m.keySpacing) {
+                KeyButton(spec: .markUp, small: true)
                 KeyButton(spec: .divide)
                 KeyButton(spec: .multiply)
                 KeyButton(spec: .subtract)
-                KeyButton(spec: .add, height: Metrics.keyHeight * 2 + Metrics.keySpacing)
+                KeyButton(spec: .add, tall: true)
             }
-            .frame(width: Metrics.keyWidth)
+            .frame(width: m.keyWidth)
         }
-        .padding(.horizontal, Metrics.padInset)
-        .padding(.top, 14)
-        .padding(.bottom, 16)
+        .padding(.horizontal, m.padInset)
+        .padding(.top, m(14))
+        .padding(.bottom, m(16))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(
             ZStack {
@@ -172,8 +175,10 @@ struct KeypadView: View {
 struct KeyRow: View {
     let specs: [KeySpec]
 
+    @Environment(\.metrics) private var m
+
     var body: some View {
-        HStack(spacing: Metrics.keySpacing) {
+        HStack(spacing: m.keySpacing) {
             ForEach(0..<specs.count, id: \.self) { index in
                 KeyButton(spec: specs[index])
             }

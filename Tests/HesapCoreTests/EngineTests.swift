@@ -3,7 +3,7 @@ import XCTest
 
 /// Tuş dizisini kısaca yazmak için: rakamlar, "," ondalık, "+-*/" işlemler, "=" eşittir,
 /// "%" yüzde, "n" işaret, "<" sil, "C" temizle, "d" 00, "u" MU,
-/// "P" M+, "N" M−, "R" MR, "X" MC, "k" KDV+, "K" KDV−.
+/// "P" M+, "N" M−, "R" MR, "X" MC, "k" KDV+, "K" KDV−, "v" VEK, "V" VEK (tevkifatlı).
 private func keys(_ text: String) -> [CalcKey] {
     text.compactMap { character -> CalcKey? in
         switch character {
@@ -26,6 +26,8 @@ private func keys(_ text: String) -> [CalcKey] {
         case "X": return .memoryClear
         case "k": return .taxAdd
         case "K": return .taxRemove
+        case "v": return .vekalet(tevkifat: false)
+        case "V": return .vekalet(tevkifat: true)
         case " ": return nil
         default:
             XCTFail("Bilinmeyen tuş: \(character)")
@@ -230,6 +232,58 @@ final class EngineTests: XCTestCase {
         engine = CalculatorEngine()
         engine.decimalMode = .fixed(2)
         XCTAssertEqual(tape(feed("1000k", on: &engine)), ["1.000,00", "+[KDV %20] 200,00", "= 1.200,00"])
+    }
+
+    // MARK: Vekâlet (VEK)
+
+    func testVekaletNet() {
+        // KDV dâhil 12.000: brüt 10.000, KDV 2.000, stopaj 2.000
+        XCTAssertEqual(display("12000v"), "10.000")
+        // Tevkifatlı: KDV'nin 5/10'u (1.000) daha düşülür.
+        XCTAssertEqual(display("12000V"), "9.000")
+        XCTAssertEqual(display("6000v"), "5.000")
+        XCTAssertEqual(display("6000V"), "4.500")
+        // Net tam hesaplanıp sonda yuvarlanır (kaynak depodaki formülle aynı sonuç).
+        XCTAssertEqual(display("1000v"), "833,33")
+        XCTAssertEqual(display("1000V"), "750")
+        XCTAssertEqual(display("45000*1,2=V"), "40.500")
+        XCTAssertEqual(display("12000v", mode: .fixed(2)), "10.000,00")
+        // %10 KDV (çocuk mahkemeleri): brüt 10.000, KDV 1.000, stopaj 2.000
+        XCTAssertEqual(display("11000v", taxRate: 10), "9.000")
+        XCTAssertEqual(display("11000V", taxRate: 10), "8.500")
+    }
+
+    func testVekaletWithoutStopaj() {
+        var engine = CalculatorEngine()
+        engine.stopajRate = 0
+        feed("12000v", on: &engine)
+        XCTAssertEqual(engine.displayText(), "12.000")
+        feed("C 12000V", on: &engine)
+        XCTAssertEqual(engine.displayText(), "11.000")
+    }
+
+    func testVekaletTape() {
+        var engine = CalculatorEngine()
+        XCTAssertEqual(
+            tape(feed("12000V", on: &engine)),
+            ["12.000", "[Brüt] 10.000", "[KDV %20] 2.000", "−[Stopaj %20] 2.000", "−[Tevkifat 5/10] 1.000", "= 9.000"]
+        )
+        XCTAssertEqual(engine.expression, "12.000 − Stopaj − Tevkifat =")
+        XCTAssertEqual(
+            tape(feed("1000v", on: &engine)),
+            ["1.000", "[Brüt] 833,33", "[KDV %20] 166,67", "−[Stopaj %20] 166,67", "= 833,33"]
+        )
+        engine.decimalMode = .fixed(2)
+        XCTAssertEqual(
+            tape(feed("C 12000V", on: &engine)),
+            ["12.000,00", "[Brüt] 10.000,00", "[KDV %20] 2.000,00", "−[Stopaj %20] 2.000,00", "−[Tevkifat 5/10] 1.000,00", "= 9.000,00"]
+        )
+        engine.decimalMode = .float
+        // Fişteki kalemler her zaman toplamı tutar: 1.000 − 166,67 − 83,33 = 750
+        XCTAssertEqual(
+            tape(feed("1000V", on: &engine)),
+            ["1.000", "[Brüt] 833,33", "[KDV %20] 166,67", "−[Stopaj %20] 166,67", "−[Tevkifat 5/10] 83,33", "= 750"]
+        )
     }
 
     // MARK: Ondalık kipi

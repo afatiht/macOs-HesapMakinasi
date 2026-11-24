@@ -26,6 +26,11 @@ final class CalculatorModel: ObservableObject {
     /// Fiş hesap makinesinin solunda mı (ekran kenarına göre belirlenir).
     @Published var tapeOnLeft = true
 
+    /// Son tuş basımının zamanı (güncelleme, kullanım sırasında araya girmesin diye).
+    private(set) var lastInteraction = Date.distantPast
+    /// Panel bir sonraki açılışta göstereceği bildirim (ör. "1.1.42 sürümüne güncellendi").
+    var pendingNotice: String?
+
     /// Ayarlar menüsünü aç.
     var onRequestMenu: (() -> Void)?
     /// KDV oranı menüsünü aç.
@@ -51,6 +56,11 @@ final class CalculatorModel: ObservableObject {
         settings.$taxRate
             .sink { [weak self] value in
                 self?.engine.taxRate = value
+            }
+            .store(in: &cancellables)
+        settings.$stopajRate
+            .sink { [weak self] value in
+                self?.engine.stopajRate = value
             }
             .store(in: &cancellables)
         settings.objectWillChange
@@ -89,6 +99,10 @@ final class CalculatorModel: ObservableObject {
         "%" + TRNumber.formatFloat(settings.taxRate)
     }
 
+    var memoryText: String {
+        TRNumber.formatFloat(engine.memory, minus: "−")
+    }
+
     /// Menü çubuğunda gösterilecek kısa metin.
     var menuBarText: String {
         engine.error != nil ? "Hata" : engine.displayText()
@@ -99,6 +113,7 @@ final class CalculatorModel: ObservableObject {
     func press(_ key: CalcKey, flash: Bool = false) {
         if flash { flashKey(key) }
         DebugLog.write("tuş \(key)")
+        lastInteraction = Date()
         let memoryBefore = engine.memory
         let result = engine.press(key)
         if result.rejected {
@@ -224,12 +239,19 @@ final class CalculatorModel: ObservableObject {
         pasteboard.setString(text, forType: .string)
     }
 
-    private func show(toast text: String, isError: Bool = false) {
+    /// Bekleyen bildirimi (varsa) ekranda gösterir.
+    func showPendingNotice() {
+        guard let notice = pendingNotice else { return }
+        pendingNotice = nil
+        show(toast: notice, duration: 3)
+    }
+
+    private func show(toast text: String, isError: Bool = false, duration: TimeInterval = 1.2) {
         let item = Toast(text: text, isError: isError)
         withAnimation(.easeOut(duration: 0.15)) {
             toast = item
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard let self = self, self.toast?.id == item.id else { return }
             withAnimation(.easeIn(duration: 0.2)) {
                 self.toast = nil

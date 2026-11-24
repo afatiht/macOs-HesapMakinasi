@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP_NAME="Hesap Makinası"
-VERSION="$(tr -d '[:space:]' < VERSION)"
+# Sürüm: VERSION dosyasındaki "ana.alt" + işleme (commit) sayısı → 1.1.42
+VERSION="${APP_VERSION:-$(tr -d '[:space:]' < VERSION).$(git rev-list --count HEAD 2>/dev/null || echo 0)}"
 APP="build/$APP_NAME.app"
 DMG="build/HesapMakinasi-$VERSION.dmg"
 

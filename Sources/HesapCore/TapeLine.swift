@@ -11,6 +11,8 @@ public struct TapeLine: Identifiable, Codable, Equatable, Sendable {
         case memory
         /// Açıklama satırı (iptal, hata).
         case note
+        /// Bilgi satırı: hesaba girmeyen ara tutar (ör. VEK hesabındaki brüt ve KDV).
+        case info
     }
 
     public var id: UUID

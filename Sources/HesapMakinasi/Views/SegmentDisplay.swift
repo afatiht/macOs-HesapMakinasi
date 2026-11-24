@@ -114,7 +114,8 @@ enum SegmentRenderer {
         let slots = max(minimumSlots, glyphs.count)
         let slotCount = CGFloat(slots)
         let slant: CGFloat = 0.09
-        let tailRoom: CGFloat = 6
+        // Virgülün kuyruğu için altta bırakılan pay (yüksekliğe oranlı).
+        let tailRoom = size.height * 0.12
 
         var height = size.height - tailRoom
         var width = height * 0.5

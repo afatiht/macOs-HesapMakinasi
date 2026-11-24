@@ -55,6 +55,29 @@ enum ThemeChoice: String, CaseIterable {
     }
 }
 
+/// Arayüz boyutu.
+enum SizeChoice: String, CaseIterable {
+    case compact
+    case medium
+    case large
+
+    var title: String {
+        switch self {
+        case .compact: return "Kompakt"
+        case .medium: return "Orta"
+        case .large: return "Büyük"
+        }
+    }
+
+    var scale: CGFloat {
+        switch self {
+        case .compact: return 0.78
+        case .medium: return 0.89
+        case .large: return 1
+        }
+    }
+}
+
 /// Hesap makinesini her yerden açıp kapatan genel kısayol seçenekleri.
 enum HotKeyChoice: String, CaseIterable {
     case off
@@ -102,6 +125,10 @@ final class AppSettings: ObservableObject {
         static let showInMenuBar = "showInMenuBar"
         static let hotKey = "hotKey"
         static let lcdDigits = "lcdDigits"
+        static let size = "size"
+        static let dimWhenInactive = "dimWhenInactive"
+        static let stopajRate = "stopajRate"
+        static let autoUpdate = "autoUpdate"
     }
 
     let defaults: UserDefaults
@@ -125,6 +152,13 @@ final class AppSettings: ObservableObject {
     @Published var hotKey: HotKeyChoice { didSet { defaults.set(hotKey.rawValue, forKey: Keys.hotKey) } }
     /// 7 parçalı LCD rakamlar (kapalıysa sistem yazı tipi).
     @Published var lcdDigits: Bool { didSet { defaults.set(lcdDigits, forKey: Keys.lcdDigits) } }
+    @Published var size: SizeChoice { didSet { defaults.set(size.rawValue, forKey: Keys.size) } }
+    /// Sabitken ve başka bir uygulamada çalışılırken panel yarı saydamlaşsın.
+    @Published var dimWhenInactive: Bool { didSet { defaults.set(dimWhenInactive, forKey: Keys.dimWhenInactive) } }
+    /// VEK tuşlarındaki gelir vergisi stopajı (yüzde); 0 ise stopaj uygulanmaz.
+    @Published var stopajRate: Decimal { didSet { defaults.set(TRNumber.canonical(stopajRate), forKey: Keys.stopajRate) } }
+    /// Yeni sürümler kendiliğinden indirilip kurulsun.
+    @Published var autoUpdate: Bool { didSet { defaults.set(autoUpdate, forKey: Keys.autoUpdate) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -140,6 +174,10 @@ final class AppSettings: ObservableObject {
             Keys.showInMenuBar: false,
             Keys.hotKey: HotKeyChoice.controlOptionH.rawValue,
             Keys.lcdDigits: true,
+            Keys.size: SizeChoice.compact.rawValue,
+            Keys.dimWhenInactive: true,
+            Keys.stopajRate: "20",
+            Keys.autoUpdate: true,
         ])
 
         pinned = defaults.bool(forKey: Keys.pinned)
@@ -155,6 +193,10 @@ final class AppSettings: ObservableObject {
         showInMenuBar = defaults.bool(forKey: Keys.showInMenuBar)
         hotKey = defaults.string(forKey: Keys.hotKey).flatMap(HotKeyChoice.init(rawValue:)) ?? .controlOptionH
         lcdDigits = defaults.bool(forKey: Keys.lcdDigits)
+        size = defaults.string(forKey: Keys.size).flatMap(SizeChoice.init(rawValue:)) ?? .compact
+        dimWhenInactive = defaults.bool(forKey: Keys.dimWhenInactive)
+        stopajRate = defaults.string(forKey: Keys.stopajRate).flatMap { TRNumber.decimal(from: $0) } ?? 20
+        autoUpdate = defaults.bool(forKey: Keys.autoUpdate)
     }
 
     var decimalsTitle: String {

@@ -1,12 +1,11 @@
 name: Derle ve Paketle
 
-# Her gönderimde uygulamayı macOS üzerinde derler, testleri çalıştırır ve DMG üretir.
-# DMG, çalıştırmanın "Artifacts" bölümünden indirilebilir.
-# DMG şu durumlarda ayrıca GitHub Release olarak yayımlanır (sürüm numarası VERSION dosyasından):
-#   - "v*" etiketi gönderildiğinde,
-#   - iş akışı elle "release" seçeneğiyle çalıştırıldığında,
-#   - gönderilen işlemenin (commit) iletisinde "[release]" geçtiğinde.
-# Yayımlama, duman testi geçmişse yapılır.
+# Her gönderimde uygulamayı macOS üzerinde derler, testleri ve duman testini çalıştırır, DMG üretir.
+#
+# Varsayılan dala yapılan her gönderim, duman testi geçerse otomatik olarak yeni bir sürüm
+# (GitHub Release) yayımlar; kurulu uygulamalar bu sürümü kendiliğinden indirip kurar.
+# Sürüm numarası: VERSION dosyasındaki "ana.alt" + işleme (commit) sayısı → v1.1.42
+# Yayımlamadan yalnızca derlemek için işleme iletisine "[skip release]" yazın.
 
 on:
   push:
@@ -39,10 +38,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Araç zinciri
+      - name: Araç zinciri ve sürüm numarası
         run: |
           xcodebuild -version
           swift --version
+          echo "APP_VERSION=$(tr -d '[:space:]' < VERSION).$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
 
       - name: Testler
         run: swift test
@@ -85,21 +85,29 @@ jobs:
 
       - name: Sürümü yayımla
         if: >-
-          steps.smoke.outcome == 'success' && (
+          steps.smoke.outcome == 'success' &&
+          !contains(github.event.head_commit.message, '[skip release]') && (
             startsWith(github.ref, 'refs/tags/v') ||
             (github.event_name == 'workflow_dispatch' && inputs.release) ||
-            (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]'))
+            (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch)
           )
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="$(tr -d '[:space:]' < VERSION)"
-          TAG="v$VERSION"
+          TAG="v$APP_VERSION"
+          {
+            echo "## Bu sürümde"
+            echo
+            git log -1 --pretty=%B | sed -e '/^Co-Authored-By:/d' -e '/^Claude-Session:/d' -e 's/ *\[release\]//'
+            echo
+            cat docs/SURUM-NOTLARI.md
+          } > build/surum-notlari.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" build/*.dmg --clobber
           else
             gh release create "$TAG" build/*.dmg \
               --target "$GITHUB_SHA" \
-              --title "Hesap Makinası $VERSION" \
-              --notes-file docs/SURUM-NOTLARI.md
+              --title "Hesap Makinası $APP_VERSION" \
+              --notes-file build/surum-notlari.md \
+              --latest
           fi

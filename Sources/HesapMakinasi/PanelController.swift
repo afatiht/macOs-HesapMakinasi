@@ -9,11 +9,41 @@ final class CalculatorPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Panel odakta değilken (ör. sabitlenmiş ve başka bir uygulamada çalışılırken) yapılan ilk
-/// tıklamanın boşa gitmeden doğrudan tuşa ulaşmasını sağlar.
+/// Panelin içerik görünümü.
+/// - Panel odakta değilken (ör. sabitlenmiş ve başka bir uygulamada çalışılırken) yapılan ilk
+///   tıklamanın boşa gitmeden doğrudan tuşa ulaşmasını sağlar.
+/// - Farenin panelin üzerine gelip ayrıldığını bildirir (saydamlığı ayarlamak için).
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    var onHoverChange: ((Bool) -> Void)?
+    private var hoverArea: NSTrackingArea?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea {
+            removeTrackingArea(hoverArea)
+        }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        onHoverChange?(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        onHoverChange?(false)
     }
 }
 
@@ -30,16 +60,20 @@ final class PanelController: NSObject {
         static let tapeOnLeft = "tapeOnLeft"
     }
 
-    private static let tapeSpace = Metrics.tapeWidth - Metrics.tapeOverlap
+    /// Sabitken ve odakta değilken panelin saydamlığı.
+    private static let inactiveAlpha: CGFloat = 0.55
 
     private let model: CalculatorModel
     private let panel: CalculatorPanel
+    /// Pencerenin şu an kullandığı ölçüler ("Boyut" ayarı).
+    private var metrics: Metrics
     private var keyMonitor: Any?
     private var clickMonitor: Any?
     private var debugMonitor: Any?
     private var lastAutoHide = Date.distantPast
     /// Pencerenin şu anki genişliği fiş alanını içeriyor mu.
     private var windowHasTape: Bool
+    private var isHovering = false
     private var cancellables = Set<AnyCancellable>()
 
     /// Menü çubuğu simgesinin ekran koordinatlarındaki çerçevesi.
@@ -49,8 +83,10 @@ final class PanelController: NSObject {
 
     init(model: CalculatorModel) {
         self.model = model
+        let metrics = Metrics(scale: model.settings.size.scale)
+        self.metrics = metrics
         windowHasTape = model.settings.showTape
-        let size = Metrics.windowSize(showTape: model.settings.showTape)
+        let size = metrics.windowSize(showTape: model.settings.showTape)
         panel = CalculatorPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -76,11 +112,18 @@ final class PanelController: NSObject {
         host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
+        host.onHoverChange = { [weak self] hovering in
+            self?.isHovering = hovering
+            self?.updateOpacity()
+        }
         panel.contentView = host
 
         let center = NotificationCenter.default
         center.addObserver(
             self, selector: #selector(panelDidResignKey(_:)), name: NSWindow.didResignKeyNotification, object: panel
+        )
+        center.addObserver(
+            self, selector: #selector(panelDidBecomeKey(_:)), name: NSWindow.didBecomeKeyNotification, object: panel
         )
         center.addObserver(
             self, selector: #selector(panelDidMove(_:)), name: NSWindow.didMoveNotification, object: panel
@@ -92,9 +135,6 @@ final class PanelController: NSObject {
         }
 
         if DebugLog.isEnabled {
-            center.addObserver(
-                self, selector: #selector(panelDidBecomeKey(_:)), name: NSWindow.didBecomeKeyNotification, object: panel
-            )
             debugMonitor = NSEvent.addLocalMonitorForEvents(
                 matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown, .keyDown]
             ) { [weak self] event in
@@ -107,8 +147,18 @@ final class PanelController: NSObject {
         model.settings.$pinned
             .dropFirst()
             .sink { [weak self] pinned in
-                guard let self = self, pinned, self.panel.isVisible else { return }
-                self.saveOrigin()
+                guard let self = self else { return }
+                if pinned, self.panel.isVisible {
+                    self.saveOrigin()
+                }
+                self.updateOpacityLater()
+            }
+            .store(in: &cancellables)
+
+        model.settings.$dimWhenInactive
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.updateOpacityLater()
             }
             .store(in: &cancellables)
 
@@ -117,6 +167,13 @@ final class PanelController: NSObject {
             .dropFirst()
             .sink { [weak self] showTape in
                 self?.tapeVisibilityWillChange(to: showTape)
+            }
+            .store(in: &cancellables)
+
+        model.settings.$size
+            .dropFirst()
+            .sink { [weak self] size in
+                self?.sizeWillChange(to: Metrics(scale: size.scale))
             }
             .store(in: &cancellables)
     }
@@ -162,6 +219,7 @@ final class PanelController: NSObject {
             panel.animator().alphaValue = 1
         }
         installClickMonitor()
+        model.showPendingNotice()
     }
 
     func hide() {
@@ -188,10 +246,35 @@ final class PanelController: NSObject {
     @objc private func panelDidResignKey(_ notification: Notification) {
         DebugLog.write("panel odağı bıraktı (sabit=\(model.settings.pinned))")
         autoHide()
+        updateOpacity()
     }
 
     @objc private func panelDidBecomeKey(_ notification: Notification) {
         DebugLog.write("panel odağı aldı (uygulama etkin=\(NSApp.isActive))")
+        updateOpacity()
+    }
+
+    // MARK: Saydamlık
+
+    /// Sabitlenmiş panel, başka bir uygulamada çalışılırken arkadakileri kapatmasın diye yarı saydamlaşır;
+    /// fare üzerine gelince ya da tıklanınca yeniden netleşir.
+    private func updateOpacity() {
+        guard panel.isVisible else { return }
+        let settings = model.settings
+        let dimmed = settings.pinned && settings.dimWhenInactive && !panel.isKeyWindow && !isHovering
+        let target: CGFloat = dimmed ? Self.inactiveAlpha : 1
+        guard abs(panel.alphaValue - target) > 0.01 else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.18
+            panel.animator().alphaValue = target
+        }
+    }
+
+    /// Ayar değişiklikleri "değişmeden hemen önce" bildirildiği için bir sonraki döngüde uygulanır.
+    private func updateOpacityLater() {
+        DispatchQueue.main.async { [weak self] in
+            self?.updateOpacity()
+        }
     }
 
     private func debugLog(_ event: NSEvent) {
@@ -229,21 +312,25 @@ final class PanelController: NSObject {
     // MARK: Konum
 
     /// Gövdenin sol alt köşesi verildiğinde pencerenin çerçevesi.
+    /// Gövde pencerenin fişten uzak kenarına yaslıdır; o kenar tam piksele oturtulur ki fiş
+    /// açılıp kapanırken (pencere genişleyip daralırken) gövde yerinden oynamasın.
     private func windowFrame(calculatorOrigin origin: NSPoint, showTape: Bool, tapeOnLeft: Bool) -> NSRect {
-        let size = Metrics.windowSize(showTape: showTape)
-        let tapeShift = showTape && tapeOnLeft ? Self.tapeSpace : 0
-        return NSRect(
-            x: origin.x - Metrics.margin - tapeShift,
-            y: origin.y - Metrics.margin,
-            width: size.width,
-            height: size.height
-        )
+        let size = metrics.windowSize(showTape: showTape)
+        let x: CGFloat
+        if tapeOnLeft {
+            x = (origin.x + metrics.calcWidth + metrics.margin).rounded() - size.width
+        } else {
+            x = (origin.x - metrics.margin).rounded()
+        }
+        return NSRect(x: x, y: (origin.y - metrics.margin).rounded(), width: size.width, height: size.height)
     }
 
     /// Gövdenin şu anki sol alt köşesi (ekran koordinatları).
     private var calculatorOrigin: NSPoint {
-        let tapeShift = windowHasTape && model.tapeOnLeft ? Self.tapeSpace : 0
-        return NSPoint(x: panel.frame.minX + Metrics.margin + tapeShift, y: panel.frame.minY + Metrics.margin)
+        let x = model.tapeOnLeft
+            ? panel.frame.maxX - metrics.margin - metrics.calcWidth
+            : panel.frame.minX + metrics.margin
+        return NSPoint(x: x, y: panel.frame.minY + metrics.margin)
     }
 
     private func place(calculatorOrigin origin: NSPoint) {
@@ -266,21 +353,21 @@ final class PanelController: NSObject {
             // Simgenin yeri bilinmiyorsa ekranın sağ üst köşesine yakın açılır.
             model.tapeOnLeft = true
             place(calculatorOrigin: NSPoint(
-                x: visible.maxX - Metrics.calcWidth - 16,
-                y: visible.maxY - Metrics.calcHeight - 8
+                x: visible.maxX - metrics.calcWidth - 16,
+                y: visible.maxY - metrics.calcHeight - 8
             ))
             return
         }
 
         // Hesap makinesi simgenin tam altında, ekran kenarlarına taşmadan durur.
-        var calcX = anchor.midX - Metrics.calcWidth / 2
-        calcX = min(calcX, visible.maxX - Metrics.calcWidth - 8)
+        var calcX = anchor.midX - metrics.calcWidth / 2
+        calcX = min(calcX, visible.maxX - metrics.calcWidth - 8)
         calcX = max(calcX, visible.minX + 8)
         let calcTop = min(anchor.minY, visible.maxY) - 5
 
         // Fiş için solda yer yoksa sağa açılır.
-        model.tapeOnLeft = calcX - Self.tapeSpace >= visible.minX + 4
-        place(calculatorOrigin: NSPoint(x: calcX.rounded(), y: (calcTop - Metrics.calcHeight).rounded()))
+        model.tapeOnLeft = calcX - metrics.tapeSpace >= visible.minX + 4
+        place(calculatorOrigin: NSPoint(x: calcX.rounded(), y: (calcTop - metrics.calcHeight).rounded()))
     }
 
     private func tapeVisibilityWillChange(to showTape: Bool) {
@@ -306,13 +393,27 @@ final class PanelController: NSObject {
         }
     }
 
+    /// "Boyut" ayarı değişirken pencere yeni ölçülere geçer; gövdenin sağ üst köşesi yerinde kalır.
+    private func sizeWillChange(to newMetrics: Metrics) {
+        let oldMetrics = metrics
+        guard newMetrics != oldMetrics else { return }
+        let origin = calculatorOrigin
+        let topRight = NSPoint(x: origin.x + oldMetrics.calcWidth, y: origin.y + oldMetrics.calcHeight)
+        metrics = newMetrics
+        let newOrigin = NSPoint(x: topRight.x - newMetrics.calcWidth, y: topRight.y - newMetrics.calcHeight)
+        panel.setFrame(
+            windowFrame(calculatorOrigin: newOrigin, showTape: windowHasTape, tapeOnLeft: model.tapeOnLeft),
+            display: true
+        )
+    }
+
     private func savedOrigin() -> NSPoint? {
         let defaults = model.settings.defaults
         guard defaults.object(forKey: Keys.calcX) != nil, defaults.object(forKey: Keys.calcY) != nil else {
             return nil
         }
         let origin = NSPoint(x: defaults.double(forKey: Keys.calcX), y: defaults.double(forKey: Keys.calcY))
-        let frame = NSRect(x: origin.x, y: origin.y, width: Metrics.calcWidth, height: Metrics.calcHeight)
+        let frame = NSRect(x: origin.x, y: origin.y, width: metrics.calcWidth, height: metrics.calcHeight)
         // Kayıtlı konum artık görünür bir ekranda değilse (ör. harici ekran çıkarıldıysa) yok sayılır.
         let reachable = NSScreen.screens.contains { screen in
             let overlap = screen.visibleFrame.intersection(frame)
@@ -421,6 +522,14 @@ final class PanelController: NSObject {
             key = .taxAdd
         case "K":
             key = .taxRemove
+        case "v":
+            key = .vekalet(tevkifat: false)
+        case "V":
+            key = .vekalet(tevkifat: true)
+        case "r":
+            key = .memoryRecall
+        case "R":
+            key = .memoryClear
         case "c", "C":
             key = .clear
         default:

@@ -42,27 +42,28 @@ private enum Paper {
 /// Hesap fişi: yapılan işlemler yazarkasa fişi gibi alttan yukarı doğru birikir.
 struct TapeView: View {
     @EnvironmentObject private var model: CalculatorModel
+    @Environment(\.metrics) private var m
 
     private static let bottomID = "fis-sonu"
 
     var body: some View {
         ZStack {
-            PaperShape()
+            PaperShape(tooth: m(7))
                 .fill(paperGradient)
             VStack(spacing: 0) {
                 header
                 DashedRule()
-                    .padding(.top, 4)
+                    .padding(.top, m(4))
                 list
             }
-            .padding(.leading, model.tapeOnLeft ? 14 : 14 + Metrics.tapeOverlap)
-            .padding(.trailing, model.tapeOnLeft ? 14 + Metrics.tapeOverlap : 14)
-            .padding(.top, 13)
-            .padding(.bottom, 12)
+            .padding(.leading, model.tapeOnLeft ? m(14) : m(14) + m.tapeOverlap)
+            .padding(.trailing, model.tapeOnLeft ? m(14) + m.tapeOverlap : m(14))
+            .padding(.top, m(13))
+            .padding(.bottom, m(12))
         }
-        .frame(width: Metrics.tapeWidth, height: Metrics.tapeHeight)
+        .frame(width: m.tapeWidth, height: m.tapeHeight)
         .compositingGroup()
-        .shadow(color: Color.black.opacity(0.26), radius: 9, x: 0, y: 7)
+        .shadow(color: Color.black.opacity(0.26), radius: m(9), x: 0, y: m(7))
     }
 
     /// Kâğıdın hesap makinesinin altına giren kenarı hafif gölgelidir.
@@ -85,10 +86,10 @@ struct TapeView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: m(2)) {
             Text("FİŞ")
-                .font(.system(size: 9.5, weight: .heavy))
-                .kerning(2.4)
+                .font(.system(size: m.font(9.5), weight: .heavy))
+                .kerning(m(2.4))
                 .foregroundColor(Paper.faint)
             Spacer(minLength: 0)
             if !model.tape.isEmpty {
@@ -100,7 +101,7 @@ struct TapeView: View {
                 }
             }
         }
-        .frame(height: 20)
+        .frame(height: m.font(20))
     }
 
     private var list: some View {
@@ -119,7 +120,7 @@ struct TapeView: View {
                                 )
                         }
                         Color.clear
-                            .frame(height: 4)
+                            .frame(height: m(4))
                             .id(Self.bottomID)
                     }
                     .frame(maxWidth: .infinity)
@@ -141,13 +142,13 @@ struct TapeView: View {
     @ViewBuilder
     private var emptyState: some View {
         if model.tape.isEmpty {
-            VStack(spacing: 6) {
+            VStack(spacing: m(6)) {
                 Image(systemName: "scroll")
-                    .font(.system(size: 22, weight: .light))
+                    .font(.system(size: m.font(22), weight: .light))
                 Text("Henüz işlem yok")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: m.font(11.5), weight: .semibold))
                 Text("Hesaplarınız burada\nfiş gibi birikir.")
-                    .font(.system(size: 10.5))
+                    .font(.system(size: m.font(10.5)))
                     .multilineTextAlignment(.center)
             }
             .foregroundColor(Paper.faint)
@@ -162,6 +163,7 @@ struct TapeRow: View {
     let copied: Bool
 
     @EnvironmentObject private var model: CalculatorModel
+    @Environment(\.metrics) private var m
     @State private var hovering = false
 
     var body: some View {
@@ -173,21 +175,30 @@ struct TapeRow: View {
     }
 
     private var isResult: Bool { line.kind == .result }
+    /// Bilgi satırı (ör. VEK hesabındaki brüt ve KDV): hesaba girmez, soluk yazılır.
+    private var isInfo: Bool { line.kind == .info }
 
     private var valueFont: Font {
         if isResult {
-            return Font.system(size: 13.5, weight: .bold, design: .monospaced)
+            return Font.system(size: m.font(13.5), weight: .bold, design: .monospaced)
         }
-        return Font.system(size: 12.5, weight: .regular, design: .monospaced)
+        return Font.system(size: m.font(isInfo ? 11.5 : 12.5), weight: .regular, design: .monospaced)
+    }
+
+    private var valueColor: Color {
+        if line.isNegative { return Paper.negative }
+        return isInfo ? Paper.symbol : Paper.ink
     }
 
     private var note: some View {
         Text("· " + line.label + " ·")
-            .font(.system(size: 10, weight: .medium))
+            .font(.system(size: m.font(10), weight: .medium))
             .italic()
             .foregroundColor(Paper.faint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, alignment: .center)
-            .frame(height: 20)
+            .frame(height: m.font(20))
     }
 
     private var entry: some View {
@@ -196,33 +207,37 @@ struct TapeRow: View {
                 Rectangle()
                     .fill(Paper.ink.opacity(0.25))
                     .frame(height: 1)
-                    .padding(.top, 2)
+                    .padding(.top, m(2))
             }
-            HStack(spacing: 4) {
-                leading
-                    .frame(width: 22, alignment: .leading)
+            HStack(spacing: m(4)) {
+                if !isInfo {
+                    leading
+                        .frame(width: m.font(22), alignment: .leading)
+                }
                 if !line.label.isEmpty {
                     Text(line.label)
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: m.font(9.5), weight: .semibold))
                         .foregroundColor(Paper.faint)
                         .lineLimit(1)
-                        .fixedSize()
+                        .minimumScaleFactor(0.7)
+                        .padding(.leading, isInfo ? m.font(22) + m(4) : 0)
                 }
-                Spacer(minLength: 4)
+                Spacer(minLength: m(4))
                 Text(line.formattedValue())
                     .font(valueFont)
-                    .foregroundColor(line.isNegative ? Paper.negative : Paper.ink)
+                    .foregroundColor(valueColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    .layoutPriority(1)
             }
-            .frame(height: isResult ? 24 : 20)
-            .padding(.horizontal, 4)
+            .frame(height: m.font(isResult ? 24 : (isInfo ? 17 : 20)))
+            .padding(.horizontal, m(4))
             .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                RoundedRectangle(cornerRadius: m(4), style: .continuous)
                     .fill(Color.black.opacity(copied ? 0.12 : (hovering ? 0.06 : 0)))
             )
         }
-        .padding(.top, line.startsBlock || line.kind == .memory ? 12 : 0)
+        .padding(.top, line.startsBlock || line.kind == .memory ? m.font(12) : 0)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture {
@@ -247,11 +262,11 @@ struct TapeRow: View {
     private var leading: some View {
         if copied {
             Image(systemName: "checkmark")
-                .font(.system(size: 9, weight: .heavy))
+                .font(.system(size: m.font(9), weight: .heavy))
                 .foregroundColor(Paper.symbol)
         } else {
             Text(line.symbol)
-                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: m.font(12.5), weight: .semibold, design: .monospaced))
                 .foregroundColor(Paper.symbol)
                 .lineLimit(1)
                 .fixedSize()
@@ -277,16 +292,17 @@ private struct PaperButton: View {
     let help: String
     let action: () -> Void
 
+    @Environment(\.metrics) private var m
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: m.font(10.5), weight: .semibold))
                 .foregroundColor(hovering ? Paper.ink : Paper.faint)
-                .frame(width: 22, height: 20)
+                .frame(width: m.font(22), height: m.font(20))
                 .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    RoundedRectangle(cornerRadius: m(5), style: .continuous)
                         .fill(Color.black.opacity(hovering ? 0.07 : 0))
                 )
                 .contentShape(Rectangle())

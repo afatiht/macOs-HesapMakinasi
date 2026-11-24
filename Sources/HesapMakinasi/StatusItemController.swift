@@ -25,15 +25,18 @@ final class StatusItemController: NSObject {
     private let settings: AppSettings
     private let panelController: PanelController
     private let statusItem: NSStatusItem
+    private let updater: Updater
     private var cancellables = Set<AnyCancellable>()
 
     private static let firstLaunchKey = "hasLaunchedBefore"
+    private static let lastVersionKey = "lastRunVersion"
 
     init(model: CalculatorModel) {
         self.model = model
         self.settings = model.settings
         self.panelController = PanelController(model: model)
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.updater = Updater(settings: model.settings)
         super.init()
 
         statusItem.autosaveName = "HesapMakinasi"
@@ -78,6 +81,25 @@ final class StatusItemController: NSObject {
             }
             .store(in: &cancellables)
         updateTitle()
+
+        // Güncelleme, hesap makinesi kullanılırken araya girmez: panel kapalıyken ya da
+        // birkaç dakikadır tuşa basılmamışken kurulur.
+        updater.isBusy = { [weak self] in
+            guard let self = self, self.panelController.isVisible else { return false }
+            return Date().timeIntervalSince(self.model.lastInteraction) < 180
+        }
+        noteVersionChange()
+        updater.start()
+    }
+
+    /// Uygulama yeni bir sürümle açıldıysa bir sonraki açılışta ekranda bildirilir.
+    private func noteVersionChange() {
+        let defaults = settings.defaults
+        let current = updater.currentVersion
+        if let previous = defaults.string(forKey: Self.lastVersionKey), previous != current {
+            model.pendingNotice = "\(current) sürümüne güncellendi"
+        }
+        defaults.set(current, forKey: Self.lastVersionKey)
     }
 
     // MARK: Panel
@@ -157,6 +179,14 @@ final class StatusItemController: NSObject {
         let taxItem = NSMenuItem(title: "KDV Oranı", action: nil, keyEquivalent: "")
         taxItem.submenu = buildTaxMenu()
         menu.addItem(taxItem)
+        menu.addItem(submenu("Vekâlet (VEK) Stopajı", items: [
+            ActionMenuItem("%20 Stopaj", checked: settings.stopajRate == 20) { [weak self] in
+                self?.settings.stopajRate = 20
+            },
+            ActionMenuItem("Stopaj Yok", checked: settings.stopajRate == 0) { [weak self] in
+                self?.settings.stopajRate = 0
+            },
+        ]))
         menu.addItem(submenu("Kopyalama Biçimi", items: CopyFormat.selectable.map { format in
             ActionMenuItem(format.title + "    " + format.example, checked: settings.copyFormat == format) { [weak self] in
                 self?.settings.copyFormat = format
@@ -167,12 +197,21 @@ final class StatusItemController: NSObject {
         })
         menu.addItem(.separator())
 
-        var appearance: [NSMenuItem] = ThemeChoice.allCases.map { choice in
-            ActionMenuItem("Tema: " + choice.title, checked: settings.theme == choice) { [weak self] in
-                self?.settings.theme = choice
+        var appearance: [NSMenuItem] = SizeChoice.allCases.map { choice in
+            ActionMenuItem("Boyut: " + choice.title, checked: settings.size == choice) { [weak self] in
+                self?.settings.size = choice
             }
         }
         appearance.append(.separator())
+        for choice in ThemeChoice.allCases {
+            appearance.append(ActionMenuItem("Tema: " + choice.title, checked: settings.theme == choice) { [weak self] in
+                self?.settings.theme = choice
+            })
+        }
+        appearance.append(.separator())
+        appearance.append(ActionMenuItem("Sabitken Odakta Değilse Saydamlaş", checked: settings.dimWhenInactive) { [weak self] in
+            self?.settings.dimWhenInactive.toggle()
+        })
         appearance.append(ActionMenuItem("LCD Rakamlar", checked: settings.lcdDigits) { [weak self] in
             self?.settings.lcdDigits.toggle()
         })
@@ -192,6 +231,7 @@ final class StatusItemController: NSObject {
         menu.addItem(ActionMenuItem("Oturum Açılışında Başlat", checked: launchAtLoginEnabled) { [weak self] in
             self?.toggleLaunchAtLogin()
         })
+        menu.addItem(submenu("Güncellemeler", items: updateMenuItems()))
         menu.addItem(.separator())
 
         let clearItem = ActionMenuItem("Fişi Temizle", key: "k") { [weak self] in
@@ -210,6 +250,45 @@ final class StatusItemController: NSObject {
             NSApp.terminate(nil)
         })
         return menu
+    }
+
+    private func updateMenuItems() -> [NSMenuItem] {
+        var items: [NSMenuItem] = []
+        let versionItem = NSMenuItem(title: "Sürüm " + updater.currentVersion, action: nil, keyEquivalent: "")
+        versionItem.isEnabled = false
+        items.append(versionItem)
+        let stateItem = NSMenuItem(title: updater.statusText, action: nil, keyEquivalent: "")
+        stateItem.isEnabled = false
+        items.append(stateItem)
+        items.append(.separator())
+
+        items.append(ActionMenuItem("Otomatik Güncelle", checked: settings.autoUpdate) { [weak self] in
+            guard let self = self else { return }
+            self.settings.autoUpdate.toggle()
+            if self.settings.autoUpdate {
+                self.updater.check(userInitiated: false)
+            }
+        })
+        if let version = updater.readyVersion {
+            items.append(ActionMenuItem("\(version) Sürümünü Şimdi Kur ve Yeniden Başlat") { [weak self] in
+                self?.updater.installIfIdle(force: true)
+            })
+        } else {
+            items.append(ActionMenuItem("Şimdi Denetle") { [weak self] in
+                self?.updater.check(userInitiated: true)
+            })
+        }
+        if case .manual = updater.state, let page = updater.releasePage {
+            items.append(ActionMenuItem("İndirme Sayfasını Aç") {
+                NSWorkspace.shared.open(page)
+            })
+        }
+        items.append(.separator())
+        let hasToken = UpdateToken.load() != nil
+        items.append(ActionMenuItem("Özel Depo Erişim Anahtarı…", checked: hasToken) { [weak self] in
+            self?.askUpdateToken()
+        })
+        return items
     }
 
     private func buildTaxMenu() -> NSMenu {
@@ -272,6 +351,29 @@ final class StatusItemController: NSObject {
         settings.taxRate = rate
     }
 
+    /// Depo özel (private) ise güncellemeleri indirebilmek için salt okunur bir GitHub anahtarı gerekir.
+    private func askUpdateToken() {
+        let alert = NSAlert()
+        alert.messageText = "Özel Depo Erişim Anahtarı"
+        alert.informativeText = [
+            "Depo herkese açıksa anahtar gerekmez; bu alanı boş bırakın.",
+            "",
+            "Depo özelse GitHub › Settings › Developer settings › Fine-grained tokens bölümünden, "
+                + "yalnızca \(Updater.repository) deposu için “Contents: Read-only” yetkili bir anahtar "
+                + "oluşturup buraya yapıştırın. Anahtar yalnızca bu Mac'te, sizin kullanıcı klasörünüzde saklanır.",
+        ].joined(separator: "\n")
+        alert.addButton(withTitle: "Kaydet")
+        alert.addButton(withTitle: "Vazgeç")
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        field.placeholderString = UpdateToken.load() == nil ? "github_pat_…" : "Kayıtlı (silmek için boş bırakıp kaydedin)"
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+
+        guard runModal(alert) == .alertFirstButtonReturn else { return }
+        UpdateToken.save(field.stringValue)
+        updater.check(userInitiated: true)
+    }
+
     private func showShortcuts() {
         let alert = NSAlert()
         alert.messageText = "Klavye Kısayolları"
@@ -284,6 +386,8 @@ final class StatusItemController: NSObject {
             "Esc  ya da  C   —   Sil (C), tekrar basınca tümünü sil (AC)",
             "⌥ -   —   İşaret değiştir",
             "K  /  ⇧K   —   KDV ekle / KDV ayır",
+            "V  /  ⇧V   —   Vekâlet neti (VEK) / tevkifatlı (VEK tev)",
+            "R  /  ⇧R   —   Belleği çağır / belleği sil",
             "",
             "⌘C   —   Sonucu kopyala",
             "⇧⌘C   —   Sade kopyala (1234,56)",

@@ -30,6 +30,8 @@ public enum CalcKey: Hashable, Sendable {
     case memorySubtract
     case taxAdd
     case taxRemove
+    /// Vekâlet ücreti: KDV dâhil tutardan hesaba yatacak net tahsilat (KDV tevkifatlı ya da tevkifatsız).
+    case vekalet(tevkifat: Bool)
 }
 
 public enum DecimalMode: Equatable, Sendable {
@@ -84,6 +86,8 @@ public struct CalculatorEngine {
     public var decimalMode: DecimalMode = .float
     /// KDV oranı (yüzde).
     public var taxRate: Decimal = 20
+    /// Serbest meslek makbuzundaki gelir vergisi stopajı (yüzde). 0 ise stopaj uygulanmaz.
+    public var stopajRate: Decimal = 20
 
     // MARK: Durum
 
@@ -249,6 +253,8 @@ public struct CalculatorEngine {
             pressTax(adding: true, &out)
         case .taxRemove:
             pressTax(adding: false, &out)
+        case .vekalet(let tevkifat):
+            pressVekalet(tevkifat: tevkifat, &out)
         }
         return out
     }
@@ -565,6 +571,65 @@ public struct CalculatorEngine {
             guard let result = finalize(net, &out) else { return }
             finish(result, &out)
         }
+    }
+
+    /// VEK tuşları: ekrandaki KDV dâhil vekâlet ücretinden hesaba yatacak net tahsilatı bulur.
+    ///
+    ///     Brüt      = Toplam ÷ (1 + KDV oranı)
+    ///     KDV       = Toplam − Brüt
+    ///     Stopaj    = Brüt × stopaj oranı (%20)
+    ///     Tevkifat  = KDV × 5/10                (yalnızca tevkifatlı tuşta)
+    ///     Net       = Brüt + KDV − Tevkifat − Stopaj
+    ///
+    /// Formül, serbest meslek makbuzu hesaplama aracındaki (makbuz-ve-faiz-hesaplama) ile aynıdır.
+    private mutating func pressVekalet(tevkifat: Bool, _ out: inout PressResult) {
+        if pending != nil {
+            guard pressEquals(&out) else { return }
+        } else if phase == .typing || phase == .operand {
+            commitEntry()
+        }
+        let scale = resultDecimals ?? 2
+        let total = value
+        let divisor = 1 + taxRate / 100
+        emitFirst(total, &out)
+        guard divisor != 0 else {
+            fail(.divideByZero, &out)
+            return
+        }
+
+        let grossExact = total / divisor
+        let vatExact = total - grossExact
+        let stopajExact = grossExact * stopajRate / 100
+        let tevkifatExact = tevkifat ? vatExact / 2 : 0
+
+        // Net tutar tam hesaplanıp en sonda yuvarlanır; kalemler fişte toplamı tutacak şekilde yazılır.
+        let net = TRNumber.rounded(total - stopajExact - tevkifatExact, scale: scale)
+        let gross = TRNumber.rounded(grossExact, scale: scale)
+        var stopaj = TRNumber.rounded(stopajExact, scale: scale)
+        var tevkifatAmount: Decimal = 0
+        if tevkifat {
+            tevkifatAmount = total - stopaj - net
+        } else {
+            stopaj = total - net
+        }
+
+        let vatLabel = "KDV %" + TRNumber.formatFloat(taxRate)
+        out.lines.append(TapeLine(kind: .info, value: gross, label: "Brüt", decimals: resultDecimals))
+        out.lines.append(TapeLine(kind: .info, value: total - gross, label: vatLabel, decimals: resultDecimals))
+        if stopajRate != 0 {
+            emitOperand(
+                "−", stopaj, label: "Stopaj %" + TRNumber.formatFloat(stopajRate),
+                decimals: resultDecimals, summary: "− Stopaj", &out
+            )
+        }
+        if tevkifat {
+            emitOperand(
+                "−", tevkifatAmount, label: "Tevkifat 5/10",
+                decimals: resultDecimals, summary: "− Tevkifat", &out
+            )
+        }
+        guard let result = finalize(net, &out) else { return }
+        finish(result, &out)
     }
 
     // MARK: Hesap yardımcıları

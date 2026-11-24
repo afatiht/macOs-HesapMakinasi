@@ -160,3 +160,24 @@ final class TapeTextTests: XCTestCase {
         XCTAssertEqual(decoded[0].formattedValue(), "−12,50%")
     }
 }
+
+final class AppVersionTests: XCTestCase {
+    func testComponents() {
+        XCTAssertEqual(AppVersion.components("v1.1.42"), [1, 1, 42])
+        XCTAssertEqual(AppVersion.components("1.0.0"), [1, 0, 0])
+        XCTAssertEqual(AppVersion.components(" V2.3-beta \n"), [2, 3])
+        XCTAssertEqual(AppVersion.components(""), [])
+    }
+
+    func testIsNewer() {
+        XCTAssertTrue(AppVersion.isNewer("v1.1.10", than: "1.1.9"))
+        XCTAssertTrue(AppVersion.isNewer("v1.1.1", than: "1.0.0"))
+        XCTAssertTrue(AppVersion.isNewer("2.0", than: "1.99.99"))
+        XCTAssertTrue(AppVersion.isNewer("1.1.1", than: "1.1"))
+        XCTAssertFalse(AppVersion.isNewer("v1.1.9", than: "1.1.9"))
+        XCTAssertFalse(AppVersion.isNewer("v1.1", than: "1.1.0"))
+        XCTAssertFalse(AppVersion.isNewer("v1.0.5", than: "1.1.0"))
+        XCTAssertFalse(AppVersion.isNewer("", than: "1.0.0"))
+        XCTAssertFalse(AppVersion.isNewer("latest", than: "1.0.0"))
+    }
+}

@@ -8,10 +8,11 @@ enum Snapshot {
     private struct Shot {
         let name: String
         let theme: ThemeChoice
-        let lcdDigits: Bool
-        let showTape: Bool
-        let showWords: Bool
-        let decimals: Int
+        var size: SizeChoice = .compact
+        var lcdDigits = true
+        var showTape = true
+        var showWords = false
+        var decimals = -1
         let keys: String
     }
 
@@ -22,13 +23,15 @@ enum Snapshot {
         let directory = URL(fileURLWithPath: outputDirectory, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        let sample = "12500+3750,5*2= 1000k 480-1250,75= 250000*18%"
+        let sample = "12500+3750,5*2= 1000k 54000V"
         let scenes = [
-            Shot(name: "gumus", theme: .silver, lcdDigits: true, showTape: true, showWords: false, decimals: -1, keys: sample),
-            Shot(name: "grafit", theme: .graphite, lcdDigits: true, showTape: true, showWords: true, decimals: 2, keys: sample),
+            Shot(name: "gumus", theme: .silver, keys: sample),
+            Shot(name: "grafit", theme: .graphite, showWords: true, decimals: 2, keys: sample),
+            Shot(name: "orta", theme: .silver, size: .medium, keys: sample),
+            Shot(name: "buyuk", theme: .graphite, size: .large, keys: sample),
             Shot(name: "modern-rakam", theme: .silver, lcdDigits: false, showTape: false, showWords: true, decimals: 2, keys: "1234567,89+1="),
-            Shot(name: "bos", theme: .silver, lcdDigits: true, showTape: true, showWords: false, decimals: -1, keys: ""),
-            Shot(name: "hata", theme: .graphite, lcdDigits: true, showTape: true, showWords: false, decimals: -1, keys: "7P 5/0="),
+            Shot(name: "bos", theme: .silver, keys: ""),
+            Shot(name: "hata", theme: .graphite, keys: "7P 5/0="),
         ]
         for scene in scenes {
             render(scene, into: directory)
@@ -50,6 +53,8 @@ enum Snapshot {
             case "%": return .percent
             case "k": return .taxAdd
             case "K": return .taxRemove
+            case "v": return .vekalet(tevkifat: false)
+            case "V": return .vekalet(tevkifat: true)
             case "P": return .memoryAdd
             default: return nil
             }
@@ -64,6 +69,7 @@ enum Snapshot {
 
         let settings = AppSettings(defaults: defaults)
         settings.theme = scene.theme
+        settings.size = scene.size
         settings.lcdDigits = scene.lcdDigits
         settings.showTape = scene.showTape
         settings.showWords = scene.showWords
@@ -75,7 +81,7 @@ enum Snapshot {
             model.press(key)
         }
 
-        let size = Metrics.windowSize(showTape: scene.showTape)
+        let size = Metrics(scale: scene.size.scale).windowSize(showTape: scene.showTape)
         let frame = NSRect(origin: .zero, size: size)
         let host = NSHostingView(rootView: RootView(model: model))
         host.frame = frame
