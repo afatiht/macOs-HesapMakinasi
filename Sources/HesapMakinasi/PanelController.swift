@@ -61,7 +61,9 @@ final class PanelController: NSObject {
 
         panel.isFloatingPanel = true
         panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        // Tüm masaüstlerinde ve tam ekran uygulamaların üzerinde görünür. `.stationary`: Mission Control
+        // ya da "masaüstünü göster" (duvar kâğıdına tıklama) pencereleri kenara çekerken panel yerinde kalır.
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false

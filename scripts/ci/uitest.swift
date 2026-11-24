@@ -291,6 +291,7 @@ if let item = statusItem() {
     // 10. Sabitleme: dışarı tıklansa da açık kalır.
     key(35, flags: .maskCommand) // ⌘P
     pause(0.3)
+    let panelBeforeDesktopClicks = panel()?.bounds
     click(outside)
     pause(0.6)
     check("sabitken dışarı tıklayınca açık kalır", panel() != nil)
@@ -306,6 +307,11 @@ if let item = statusItem() {
     marker("--- A: tıkla ve klavyeyle devam et")
     clickKey(column[0], row[4]) // C/AC → 0
     click(outside)
+    pause(0.8)
+    // Masaüstüne art arda tıklamak macOS'in "masaüstünü göster" kipini açıp kapatır;
+    // sabitlenmiş panel her iki durumda da yerinde kalmalı.
+    check("masaüstüne yeniden tıklanınca sabit panel yerinde kalır", panel()?.bounds == panelBeforeDesktopClicks, describe(panel()))
+    shot("06b-masaustu-tiklamasi")
     clickKey(column[1], row[4]) // 1 (odak dışarıdayken ilk tıklama)
     typeText("2")
     check("sabitken tıklayıp klavyeyle devam", copyDisplay() == "12", "pano=\(pasteboard())")
