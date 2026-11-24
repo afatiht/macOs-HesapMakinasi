@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- DMG penceresinin arka planı (600×380). scripts/render-assets.js PNG'ye çevirir. -->
+<html><head><meta charset="utf-8">
+<style>
+  html, body { margin:0; }
+  body { width:600px; height:380px; overflow:hidden; position:relative;
+    font-family: -apple-system, "SF Pro Text", "Helvetica Neue", "Inter", "DejaVu Sans", Arial, sans-serif;
+    background: linear-gradient(160deg, #a9b6c4 0%, #8997a8 55%, #7c8a9c 100%); color:#fff; }
+  .title { position:absolute; left:0; right:0; top:34px; text-align:center; font-size:19px; font-weight:700; letter-spacing:.2px;
+    text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .sub { position:absolute; left:0; right:0; top:62px; text-align:center; font-size:12.5px; font-weight:500; opacity:.92;
+    text-shadow: 0 1px 2px rgba(0,0,0,.2); }
+  svg { position:absolute; left:228px; top:144px; }
+  .hint { position:absolute; left:40px; right:40px; bottom:48px; text-align:center; font-size:11px; line-height:1.5; font-weight:500;
+    background: rgba(20,28,38,.28); border-radius:10px; padding:9px 14px; }
+  .hint b { font-weight:700; }
+</style></head>
+<body>
+  <div class="title">Hesap Makinası</div>
+  <div class="sub">Kurmak için simgeyi Uygulamalar klasörüne sürükleyin</div>
+  <svg width="144" height="52" viewBox="0 0 144 52">
+    <path d="M8 26 H112" stroke="#fff" stroke-opacity=".9" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 15"/>
+    <path d="M108 8 L132 26 L108 44" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div class="hint">İlk açılışta macOS uyarı verirse: <b>Sistem Ayarları › Gizlilik ve Güvenlik</b> bölümünde
+    <b>“Yine de Aç”</b> düğmesine basın. Uygulama menü çubuğunda (saatin yanında) çalışır.</div>
+</body></html>

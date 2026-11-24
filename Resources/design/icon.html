@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- Uygulama simgesinin kaynağı. scripts/render-assets.js bu sayfayı PNG'ye çevirir. -->
+<html><head><meta charset="utf-8">
+<style>
+  html, body { margin:0; background:transparent; }
+  svg { display:block; }
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eeeff2"/><stop offset="1" stop-color="#bfc2c8"/>
+    </linearGradient>
+    <linearGradient id="bezel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a3533"/><stop offset="1" stop-color="#1b1817"/>
+    </linearGradient>
+    <linearGradient id="lcd" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dfe8e3"/><stop offset="1" stop-color="#bfcbc4"/>
+    </linearGradient>
+    <linearGradient id="digit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#404044"/><stop offset="1" stop-color="#17171a"/>
+    </linearGradient>
+    <linearGradient id="fn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#74777d"/><stop offset="1" stop-color="#4a4d52"/>
+    </linearGradient>
+    <linearGradient id="acc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6923f"/><stop offset="1" stop-color="#dc6619"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ebe8dd"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity="0.34"/>
+    </filter>
+    <filter id="keyshadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="4" flood-color="#000" flood-opacity="0.38"/>
+    </filter>
+    <filter id="papershadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+    <clipPath id="clip"><rect x="100" y="100" width="824" height="824" rx="186" ry="186"/></clipPath>
+  </defs>
+
+  <!-- gövde -->
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="186" ry="186" fill="url(#body)"/>
+  </g>
+  <g clip-path="url(#clip)">
+    <rect x="100" y="100" width="824" height="330" fill="url(#bezel)"/>
+    <!-- LCD -->
+    <rect x="176" y="184" width="672" height="186" rx="30" fill="url(#lcd)"/>
+    <rect x="176" y="184" width="672" height="186" rx="30" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="5"/>
+    <g id="digits"></g>
+    <!-- tuşlar -->
+    <g id="keys" filter="url(#keyshadow)"></g>
+    <!-- kenar ışığı -->
+    <rect x="103" y="103" width="818" height="818" rx="183" ry="183" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="5"/>
+  </g>
+  <rect x="100" y="100" width="824" height="824" rx="186" ry="186" fill="none" stroke="#000" stroke-opacity="0.28" stroke-width="3"/>
+</svg>
+<script>
+  const NS = 'http://www.w3.org/2000/svg';
+  const SEG = { '0':'abcdef','1':'bc','2':'abged','3':'abgcd','4':'fgbc','5':'afgcd','6':'afgedc','7':'abcf','8':'abcdefg','9':'abcdfg' };
+  const hseg=(xl,xr,yc,t)=>{const h=t/2;return [[xl,yc],[xl+h,yc-h],[xr-h,yc-h],[xr,yc],[xr-h,yc+h],[xl+h,yc+h]];};
+  const vseg=(xc,yt,yb,t)=>{const h=t/2;return [[xc,yt],[xc+h,yt+h],[xc+h,yb-h],[xc,yb],[xc-h,yb-h],[xc-h,yt+h]];};
+  function segs(x0,y0,w,h,t,g){const xl=x0+t/2+g,xr=x0+w-t/2-g,top=y0+t/2,mid=y0+h/2,bot=y0+h-t/2;
+    return {a:hseg(xl,xr,top,t),g:hseg(xl,xr,mid,t),d:hseg(xl,xr,bot,t),f:vseg(x0+t/2,top+g,mid-g,t),b:vseg(x0+w-t/2,top+g,mid-g,t),e:vseg(x0+t/2,mid+g,bot-g,t),c:vseg(x0+w-t/2,mid+g,bot-g,t)};}
+  const digits = document.getElementById('digits');
+  const text = '1.250,75';
+  const cells=[]; for(const ch of text){ if(ch==='.'||ch===','){cells[cells.length-1].sep=ch;} else cells.push({ch}); }
+  const h=112, w=58, gap=30, t=13, g=1.8, slant=0.09, y0=222;
+  const total=cells.length*w+(cells.length-1)*gap;
+  const startX=812-total-10;
+  const poly=(pts,op)=>{const p=document.createElementNS(NS,'polygon');
+    p.setAttribute('points',pts.map(([x,y])=>[(x+(y0+h-y)*slant).toFixed(1),y.toFixed(1)].join(',')).join(' '));
+    p.setAttribute('fill','#18211d'); p.setAttribute('fill-opacity',op); digits.appendChild(p);};
+  cells.forEach((c,i)=>{ const x0=startX+i*(w+gap); const ps=segs(x0,y0,w,h,t,g);
+    for(const k of SEG[c.ch]) poly(ps[k],1);
+    if(c.sep){ const s=t*1.2, dx=x0+w+gap*0.5-s*0.5, dy=y0+h-s; poly([[dx,dy],[dx+s,dy],[dx+s,dy+s],[dx,dy+s]],1);
+      if(c.sep===',') poly([[dx+s,dy+s*0.4],[dx+s,dy+s],[dx+s*0.15,dy+s*2.1],[dx+s*0.45,dy+s]],1); } });
+
+  const keys = document.getElementById('keys');
+  const cols=4, rows=3, kw=140, kh=112, gx=28, gy=30, kx=176, ky=478;
+  const fills=[['acc','digit','digit','fn'],['digit','digit','digit','fn'],['digit','digit','digit','fn']];
+  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+    const x=kx+c*(kw+gx), y=ky+r*(kh+gy);
+    const rect=document.createElementNS(NS,'rect');
+    rect.setAttribute('x',x); rect.setAttribute('y',y); rect.setAttribute('width',kw); rect.setAttribute('height',kh);
+    rect.setAttribute('rx',30); rect.setAttribute('fill',`url(#${fills[r][c]})`); keys.appendChild(rect);
+    const hi=document.createElementNS(NS,'rect');
+    hi.setAttribute('x',x+2); hi.setAttribute('y',y+2); hi.setAttribute('width',kw-4); hi.setAttribute('height',kh-4);
+    hi.setAttribute('rx',28); hi.setAttribute('fill','none'); hi.setAttribute('stroke','#fff'); hi.setAttribute('stroke-opacity','0.16'); hi.setAttribute('stroke-width','3');
+    keys.appendChild(hi);
+  }
+</script>
+</body></html>
