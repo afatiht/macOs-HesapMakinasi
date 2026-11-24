@@ -137,9 +137,9 @@ swift test                 # çekirdek testleri
 ```
 
 Her gönderimde GitHub Actions (`.github/workflows/build.yml`) testleri çalıştırır, uygulamayı
-derler ve DMG'yi *artifact* olarak yükler. `v*` etiketi gönderildiğinde ya da iş akışı elle
-“release” seçeneğiyle çalıştırıldığında DMG ayrıca GitHub Release olarak yayımlanır.
-Sürüm numarası `VERSION` dosyasından okunur.
+derler, duman testini çalıştırır ve DMG'yi *artifact* olarak yükler. Yeni sürüm yayımlamak için
+`VERSION` dosyasını güncelleyip işleme iletisine `[release]` yazmak (ya da `v*` etiketi göndermek,
+ya da iş akışını elle “release” seçeneğiyle çalıştırmak) yeterlidir; DMG, GitHub Release olarak yayımlanır.
 
 Simge ve DMG arka planı `Resources/design` altındaki HTML kaynaklarından
 `node scripts/render-assets.js` ile üretilir (çıktılar depoya işlenmiştir).

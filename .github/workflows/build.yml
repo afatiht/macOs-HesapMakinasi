@@ -2,8 +2,11 @@ name: Derle ve Paketle
 
 # Her gönderimde uygulamayı macOS üzerinde derler, testleri çalıştırır ve DMG üretir.
 # DMG, çalıştırmanın "Artifacts" bölümünden indirilebilir.
-# "v*" etiketi gönderildiğinde ya da iş akışı elle "release" seçeneğiyle
-# çalıştırıldığında DMG ayrıca GitHub Release olarak yayımlanır.
+# DMG şu durumlarda ayrıca GitHub Release olarak yayımlanır (sürüm numarası VERSION dosyasından):
+#   - "v*" etiketi gönderildiğinde,
+#   - iş akışı elle "release" seçeneğiyle çalıştırıldığında,
+#   - gönderilen işlemenin (commit) iletisinde "[release]" geçtiğinde.
+# Yayımlama, duman testi geçmişse yapılır.
 
 on:
   push:
@@ -61,6 +64,7 @@ jobs:
         run: ./scripts/make-dmg.sh
 
       - name: Duman testi (gerçek klavye ve fare ile)
+        id: smoke
         continue-on-error: true
         run: ./scripts/ci/smoke-test.sh
 
@@ -80,7 +84,12 @@ jobs:
           if-no-files-found: ignore
 
       - name: Sürümü yayımla
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+        if: >-
+          steps.smoke.outcome == 'success' && (
+            startsWith(github.ref, 'refs/tags/v') ||
+            (github.event_name == 'workflow_dispatch' && inputs.release) ||
+            (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]'))
+          )
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
