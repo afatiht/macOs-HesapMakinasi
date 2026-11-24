@@ -98,6 +98,7 @@ final class CalculatorModel: ObservableObject {
 
     func press(_ key: CalcKey, flash: Bool = false) {
         if flash { flashKey(key) }
+        DebugLog.write("tuş \(key)")
         let memoryBefore = engine.memory
         let result = engine.press(key)
         if result.rejected {

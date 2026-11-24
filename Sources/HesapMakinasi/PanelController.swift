@@ -36,6 +36,7 @@ final class PanelController: NSObject {
     private let panel: CalculatorPanel
     private var keyMonitor: Any?
     private var clickMonitor: Any?
+    private var debugMonitor: Any?
     private var lastAutoHide = Date.distantPast
     /// Pencerenin şu anki genişliği fiş alanını içeriyor mu.
     private var windowHasTape: Bool
@@ -88,6 +89,18 @@ final class PanelController: NSObject {
             return self.handleKeyDown(event) ? nil : event
         }
 
+        if DebugLog.isEnabled {
+            center.addObserver(
+                self, selector: #selector(panelDidBecomeKey(_:)), name: NSWindow.didBecomeKeyNotification, object: panel
+            )
+            debugMonitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown, .keyDown]
+            ) { [weak self] event in
+                self?.debugLog(event)
+                return event
+            }
+        }
+
         // Sabitleme açıldığında pencerenin o anki yeri hatırlanır.
         model.settings.$pinned
             .dropFirst()
@@ -109,6 +122,7 @@ final class PanelController: NSObject {
     deinit {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        if let debugMonitor { NSEvent.removeMonitor(debugMonitor) }
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -137,6 +151,7 @@ final class PanelController: NSObject {
     }
 
     func show() {
+        DebugLog.write("göster")
         position()
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
@@ -149,6 +164,7 @@ final class PanelController: NSObject {
 
     func hide() {
         guard panel.isVisible else { return }
+        DebugLog.write("gizle")
         removeClickMonitor()
         panel.orderOut(nil)
         model.saveNow()
@@ -168,7 +184,30 @@ final class PanelController: NSObject {
     }
 
     @objc private func panelDidResignKey(_ notification: Notification) {
+        DebugLog.write("panel odağı bıraktı (sabit=\(model.settings.pinned))")
         autoHide()
+    }
+
+    @objc private func panelDidBecomeKey(_ notification: Notification) {
+        DebugLog.write("panel odağı aldı (uygulama etkin=\(NSApp.isActive))")
+    }
+
+    private func debugLog(_ event: NSEvent) {
+        let inPanel = event.window === panel
+        var text = "olay \(event.type.rawValue) panelde=\(inPanel) pencere=\(event.window.map { String(describing: type(of: $0)) } ?? "yok")"
+        if event.type == .keyDown {
+            text += " tuş=\(event.keyCode) karakter=\(event.characters ?? "")"
+        } else {
+            let point = event.locationInWindow
+            text += " nokta=(\(Int(point.x)),\(Int(point.y))) tıklama=\(event.clickCount)"
+            if inPanel, let hit = panel.contentView?.hitTest(point) {
+                text += " isabet=\(String(describing: type(of: hit)))"
+            } else if inPanel {
+                text += " isabet=yok"
+            }
+        }
+        text += " panelOdakta=\(panel.isKeyWindow)"
+        DebugLog.write(text)
     }
 
     private func installClickMonitor() {

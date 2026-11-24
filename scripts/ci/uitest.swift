@@ -18,9 +18,25 @@ let tapeSpace: CGFloat = 218
 
 var failures = 0
 
+let debugLogPath = "/tmp/hesap-debug.log"
+
+/// Uygulamanın geliştirici günlüğüne, olayların arasına işaret satırı ekler.
+func marker(_ text: String) {
+    let stamp = String(format: "%07.3f", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000))
+    guard let data = "\(stamp) TEST \(text)\n".data(using: .utf8) else { return }
+    if let handle = FileHandle(forWritingAtPath: debugLogPath) {
+        handle.seekToEndOfFile()
+        handle.write(data)
+        handle.closeFile()
+    } else {
+        FileManager.default.createFile(atPath: debugLogPath, contents: data)
+    }
+}
+
 func log(_ message: String) {
     print("UITEST: " + message)
     fflush(stdout)
+    marker(message)
 }
 
 func pause(_ seconds: Double) {
@@ -286,8 +302,16 @@ if let item = statusItem() {
     check("sabitken ilk tıklama tuşa ulaşır", copyDisplay() == "12", "pano=\(pasteboard())")
     shot("06-sabit")
 
-    // Bilgi amaçlı: gövdenin hemen dışındaki saydam kenar payı tıklamayı arkaya geçiriyor mu?
-    // Geçiriyorsa panel odak almaz ve yazılan rakam ekrana ulaşmaz.
+    // A: Sabitken, odak başka uygulamadayken bir tuşa tıklayıp klavyeyle devam etmek.
+    marker("--- A: tıkla ve klavyeyle devam et")
+    clickKey(column[0], row[4]) // C/AC → 0
+    click(outside)
+    clickKey(column[1], row[4]) // 1 (odak dışarıdayken ilk tıklama)
+    typeText("2")
+    check("sabitken tıklayıp klavyeyle devam", copyDisplay() == "12", "pano=\(pasteboard())")
+
+    // B: Gövdenin hemen dışındaki saydam kenar payına tıklamak hiçbir şeyi bozmamalı.
+    marker("--- B: kenar payına tıklama")
     clickKey(column[0], row[4]) // C/AC → 0
     click(outside)
     if let window = panel() {
@@ -297,9 +321,12 @@ if let item = statusItem() {
         let shown = copyDisplay()
         log("BİLGİ  saydam kenar payı tıklamayı " + (shown == "0" ? "arkaya geçiriyor" : "yakalıyor (ekran=\(shown))"))
     }
+    marker("--- C: kenar payından sonra tuşlar")
     clickKey(column[0], row[4]) // C/AC
     clickKey(column[1], row[4]) // 1
     clickKey(column[2], row[4]) // 2
+    check("kenar payına tıklamadan sonra tuşlar çalışır", copyDisplay() == "12", "pano=\(pasteboard())")
+    marker("--- D: kısayol")
 
     // Sabitken kısayol önce odağı verir, klavye yeniden hesap makinesine gider.
     click(outside)

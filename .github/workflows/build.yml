@@ -61,6 +61,8 @@ jobs:
 
       - name: Duman testi (gerçek klavye ve fare ile)
         continue-on-error: true
+        env:
+          SHOW_DEBUG_LOG: "1"
         run: ./scripts/ci/smoke-test.sh
 
       - name: DMG'yi yükle
